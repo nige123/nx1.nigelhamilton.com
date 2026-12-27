@@ -1,22 +1,24 @@
 <!-- Copyright Nige Ltd. Author: Nigel Hamilton. -->
 # nx1
 
-`nx1` is a small text editor for the terminal, with nano's keys. Its name
-is "next one": one key takes you on to the next match or the next place
-you changed, and Tab finishes the word you are typing. It is written in
-Raku, has no dependencies, and compiles to a single standalone file with
-[Raku++](https://github.com/ash/rakupp).
+**Edit files faster - jmp to the next one.**
+
+`nx1` is a small text editor for the terminal. One key takes you on to
+the next match or the next place you changed, Tab finishes the word you
+are typing, and [jmp](https://github.com/nige123/jmp.nigelhamilton.com) is
+a key away. It is written in Raku, has no dependencies, and compiles to a
+single standalone file with [Raku++](https://github.com/ash/rakupp).
 
 ```text
-  nx1 1                           notes.txt                          Modified
+  nx1                             notes.txt                          Modified
 The quick brown fox
 jumps over the lazy dog.
 
 
 
                                [ Read 2 lines ]
-^G Help      ^O Write Out ^W Where Is  ^K Cut       M-U Undo     M-. Next One
-^X Exit      ^R Read File ^\ Replace   ^U Paste     M-E Redo     ^_ Go To Line
+^G Help      ^N Next One  ^W Search    ^T Files     ^K Cut       ^Z Undo
+^X Exit      ^P Previous  ^\ Replace   ^J Jump      ^U Paste     ^Y Redo
 ```
 
 ## Install
@@ -60,6 +62,21 @@ chmod +x nx1
 The Linux file does not run on Ubuntu 22.04 or Debian 12, whose glibc is
 older.
 
+### Updating
+
+```bash
+nx1 update
+```
+
+nx1 replaces its own file with the latest release's. It fetches the new
+file to beside the old one, and puts it in place only once it is the file
+released (by its sha256), runs on this machine, and is newer. If any of
+that fails, nx1 is as it was, and says what to do. It needs `curl`, and
+`sha256sum` or `shasum`.
+
+An nx1 that runs from its source has no file to replace: update that one
+with zef or `git pull`.
+
 To build it yourself:
 
 ```bash
@@ -90,37 +107,58 @@ A file that is itself called `help`, `version` or `welcome` is edited as
 
 ## Keys
 
-The keys are nano's. `^X` is Ctrl held with X; `M-U` is Alt held with U, or
-Esc pressed and let go, then U. **Ctrl-G shows every key** inside nx1; these
-are the ones to start with:
+Every key is held with Ctrl, or has a name of its own: none needs Alt.
+`^X` is Ctrl held with X. **Ctrl-G shows every key** inside nx1; these are
+the ones to start with:
 
 | Key | Does |
 |---|---|
 | `^G` | show the help |
 | `^X` | leave, asking first about unsaved changes |
-| `^O` | write the text to a file, asking for its name |
-| `^S` | save without asking |
+| `^S` | save |
+| `^O` | save as: write the text to a file, asking for its name |
+| `^T` | go to another file, chosen from a list of the folder |
 | `^R` | read another file in at the cursor |
-| `^W` | search; `M-W` goes to the next match, `M-Q` to the one before |
-| `M-.` / `M-,` | on to the next one, or back: the next match, or the next place changed |
-| `Tab` | finish the word being typed; again for the next one; a tab where there is nothing to finish |
-| `M-F` / `M-O` | fold the section here away, or every section; again to open |
+| `^W` | search |
+| `^N` / `^P` | on to the next one, or back: the next match, or the next place changed |
+| `^B` | walk the other trail: your changes, or the matches |
 | `^\` | replace: yes, no, or all, at each match |
 | `^_` | go to a line (`12`), or a line and column (`12,5`) |
-| `^C` | say where the cursor is |
-| `M-J` | jump with jmp: find a place, and edit there |
-| `^K` | cut the line; cut again to take the next with it |
-| `M-6` | copy the line; copy again to take the next with it |
+| `^J` | jump with jmp: search in files for the word at the cursor |
+| `Tab` | finish the word being typed; again for the next one; a tab where there is nothing to finish |
+| `^F` / `^Q` | fold the section here away, or every section; again to open |
+| `Shift-Down` / `Shift-Up` | select whole lines: the cursor's line first, then a line more each press; `^Down` / `^Up` do the same |
+| `^K` | cut the lines selected, or the cursor's line; cut again to take the next with it |
+| `^C` | copy the lines selected; with none selected it says where the cursor is |
+| `^^` | copy the lines selected, or the cursor's line (Ctrl with 6); copy again to take the next with it |
 | `^U` | paste what was cut or copied |
-| `M-U` / `M-E` | undo / redo |
+| `^Z` / `^Y` | undo / redo |
+| `^C` | say where the cursor is |
 | arrows, `Home`, `End`, `PgUp`, `PgDn` | move; `^Left` and `^Right` move by a word |
 
-The arrows also answer to `^B` `^F` `^P` `^N`, and `Home` and `End` to `^A`
-and `^E`, as in nano.
+`Home` and `End` also answer to `^A` and `^E`, and most moves to a
+function key, which the help lists.
+
+## Selecting a block
+
+`Shift-Down` selects the cursor's line, and each `Shift-Down` after it takes
+in the line below; `Shift-Up` takes in the line above, or gives one back.
+`^Down` and `^Up` do the same, for a terminal that keeps the shifted arrows
+to itself. The lines selected are lit. `^C` (or `^^`) copies them and `^K` cuts
+them, and `^U` pastes them wherever the cursor then is. Any other key lets the selection go.
+
+## The file list
+
+`^T` shows the folder the file is in, a name to a row: the way up first,
+then the folders, then the files. The arrows choose a name and `Enter`
+opens it: a folder is listed in its turn, and a file is gone to, in place
+of the one you were editing. `Backspace` goes up a folder, a letter goes
+to the next name that starts with it, and `^X` closes the list. Unsaved
+text is asked about before it is left.
 
 ## The next one
 
-`M-.` goes on to the next one and `M-,` back to the one before (`F8` and
+`^N` goes on to the next one and `^P` back to the one before (`F8` and
 `F7` do the same). What "one" is depends on what you are working down:
 
 - After a search, it is the matches. The status line says where you are
@@ -131,7 +169,7 @@ and `^E`, as in nano.
   change you undo is no longer a place.
 
 At the last one the status line says so, and the next step goes round to
-the first. `M-T` puts the matches down and takes up your changes, or the
+the first. `^B` puts the matches down and takes up your changes, or the
 other way round.
 
 ## Completion
@@ -144,20 +182,20 @@ it. A name in kebab-case, or a word with an apostrophe, is one word, and
 capitals are told apart.
 
 Where there is nothing to complete, `Tab` is a tab. `Shift-Tab` is always
-a tab, and nano's own key for completing, `^]`, does what `Tab` does.
+a tab, and `^]` does what `Tab` does.
 Where colour is not wanted nothing is shown ahead of the cursor, and
 `Tab` still completes.
 
 ## Folding
 
-`M-F` (or `F12`) folds away the section at the cursor: the lines indented
+`^F` (or `F12`) folds away the section at the cursor: the lines indented
 under its line, or under the line that opens the section it is in. The
 line stays, and says how much it hides:
 
     sub draw-the-name {  ··· 11 lines
     }
 
-`M-F` on a folded line opens it again. `M-O` folds every outermost
+`^F` on a folded line opens it again. `^Q` folds every outermost
 section away, or opens them all when any is folded.
 
 - Moving the cursor steps over a fold.
@@ -169,10 +207,11 @@ section away, or opens them all when any is folded.
 
 ## The welcome
 
-The first time nx1 runs on a machine it plays a short welcome: a cursor
-types nx1's name in block letters and stays on as its 1, says what nx1
-is, and shows the few keys to know. Any key ends it and starts the editor; the key is not typed
-into your text. After that it plays only when asked for:
+The first time nx1 runs on a machine it plays a short welcome: an arrow
+comes in from the left, nx1's name is typed after it in block letters,
+and then what nx1 is for and the few keys to know. It finishes with the
+name in solid blue. Any key ends it and
+starts the editor; the key is not typed into your text. After that it plays only when asked for:
 
     nx1 welcome
 
@@ -190,10 +229,18 @@ line you choose in your editor. To make that editor nx1, set this in
 
     editor.command.template   = nx1 +[-line-number-] [-filename-]
 
-It works the other way round too. Inside nx1, `M-J` (or `F4`) hands the
-terminal to jmp: search in files with `i`, locate a file with `t`, jump on
-a command's output with `o`, and open the place you choose in your editor.
-Leave jmp and you are back in nx1, with your text as you left it.
+It works the other way round too. Inside nx1, `^J` (or `F4`) hands the
+terminal to jmp:
+
+- **On a word**, jmp searches in files for it, as `jmp in <word>` does:
+  put the cursor on a name and `^J` shows everywhere it is used. A name
+  in kebab-case is one word, and the word that ends just before the
+  cursor counts too.
+- **Anywhere else** (a blank line, a space between words), jmp opens on
+  your recent jmps.
+
+Choose a place and jmp opens it in your editor. Leave jmp and you are
+back in nx1, with your text as you left it.
 
 - If the file nx1 holds was changed while you were away, nx1 reads it
   again. If you had unsaved changes of your own, nx1 keeps them, says the
@@ -232,8 +279,7 @@ highlighted on its first line only.
 - **Line endings are kept.** A file whose lines end `\r\n` (from Windows) is
   written back that way; one that ends `\n` stays `\n`.
 - **A file ends with a line break.** If the last line has words on it and
-  no line break after it, one is added when the file is written, as nano
-  does.
+  no line break after it, one is added when the file is written.
 - **Bytes that are not UTF-8 are kept.** A file that is not valid UTF-8 is
   read as Latin-1, a character for each byte, and written back byte for
   byte. The status line says so when the file is opened. A character typed
@@ -252,8 +298,8 @@ highlighted on its first line only.
 
 ## Not yet
 
-More is to come. These are not in this release: marking and cutting a
-selection, more than one file at a time, highlighting for more languages,
+More is to come. These are not in this release: selecting part of a
+line, more than one file at a time, highlighting for more languages,
 walking jmp's hits or a command's errors as the next one, folding
 Markdown by its headings, line numbers, soft wrapping of long lines, a config file, the mouse, suspending with
 `^Z`, and reading from standard input. Windows is not supported: nx1 asks

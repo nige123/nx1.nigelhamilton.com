@@ -54,13 +54,13 @@ our constant CUT-SHORT = '...';
 #| the gap at each end of the title bar
 our constant TITLE-MARGIN = '  ';
 
-#| in the help, the keys sit in a column this wide, with their deed's words after it
+#| in the help, the keys sit in a column this wide, with their move's words after it
 our constant HELP-KEYS-COLUMN = 22;
 
-#| how a key held with Ctrl, Alt or Shift is written, nano's way: ^X, M-U
-#| (M is for Meta, the Alt key's older name)
+#| how a key held with Ctrl, Alt or Shift is written: ^X, Alt-U. No move
+#| needs Alt; it is written only to say that such a key does nothing.
 our constant CTRL-MARK  = '^';
-our constant ALT-MARK   = 'M-';
+our constant ALT-MARK   = 'Alt-';
 our constant SHIFT-MARK = 'Shift-';
 
 # --- syntax highlighting ---
@@ -100,6 +100,20 @@ our constant HIGHLIGHT-COLOURS = %(
 #| how many lines' highlights are remembered before all are forgotten
 our constant READINGS-KEPT = 5000;
 
+# --- the file list ---
+
+#| the first name in every file list: the folder above
+our constant WAY-UP = '../';
+
+#| what ends a folder's name in the file list
+our constant FOLDER-MARK = '/';
+
+# --- selecting ---
+
+#| what a blank line shows when it is among the lines selected, so that
+#| there is something of it to light
+our constant BLANK-WHEN-LIT = ' ';
+
 # --- folding ---
 
 #| the gap between a line's text and the words that say how much it hides
@@ -120,11 +134,13 @@ our constant OFFERED = "\e[90m";
 
 # --- the welcome ---
 
-#| The welcome, in milliseconds from its start. The name is typed a letter
-#| at a time, then the strapline a character at a time. Then the keys to
-#| know are shown, and the name rides a wave until a key is pressed or the
-#| welcome has run its length.
-our constant WELCOME-TYPING-STARTS   = 400;
+#| The welcome, in milliseconds from its start. The arrow comes in from
+#| the left edge and reaches its place as typing starts. The name is typed
+#| a letter at a time, then the strapline a character at a time. Then the
+#| keys to know are shown, and the name, which colours have run through
+#| until then, settles to solid blue and stays so until a key is pressed
+#| or the welcome has run its length.
+our constant WELCOME-TYPING-STARTS   = 900;
 our constant WELCOME-LETTER-EVERY    = 350;
 our constant WELCOME-STRAPLINE-AT    = 1800;
 our constant WELCOME-CHARACTER-EVERY = 30;
@@ -134,17 +150,7 @@ our constant WELCOME-ENDS-AT         = 12000;
 #| with motion turned down, the whole welcome is shown still for this long
 our constant WELCOME-STILL = 6000;
 
-#| The wave the name rides: how long one swell takes, and how far behind
-#| the letter before it each letter is, as a share of a swell.
-our constant WAVE-PERIOD = 1800;
-our constant WAVE-LAG    = 0.25;
-
-#| the 1 of the name beats: lit for this long, then in the colours that
-#| run through the name for as long
-our constant ONE-BEATS = 500;
-
-#| what is lit in the name, the 1 and the arrow in the x, is drawn in
-#| this: bold, in the terminal's own bright white
+#| the arrow before the name is lit: bold, in the terminal's own bright white
 our constant WELCOME-LIT = "\e[1;97m";
 
 #| The colours that run through the name: the terminal's own bright red,
@@ -158,8 +164,8 @@ our constant RAINBOW-STEP = 90;
 our constant WELCOME-FEWEST-ROWS    = 16;
 our constant WELCOME-FEWEST-COLUMNS = 48;
 
-#| the deeds whose keys the welcome shows, two to a row, each in a column this wide
-our constant WELCOME-DEEDS      = <show-help where-is next-one leave>;
+#| the moves whose keys the welcome shows, two to a row, each in a column this wide
+our constant WELCOME-MOVES      = <show-help where-is next-one leave>;
 our constant WELCOME-KEY-COLUMN = 20;
 
 #| nx1 remembers that a machine has seen the welcome in this file, in this
@@ -176,8 +182,57 @@ our constant JMP-COMMAND = 'jmp';
 #| dev/jmp-dev, say
 our constant JMP-VARIABLE = 'NX1_JMP';
 
+#| jmp's command for searching in files: `jmp in <token>`
+our constant JMP-SEARCH = 'in';
+
 #| what parts the folders of the path a command is looked for along
 our constant PATH-SEPARATOR = ':';
+
+#| how a program that was not there to run is said to have ended
+our constant NOT-RUN = -1;
+
+# --- updating ---
+
+#| where the files of nx1's latest release are
+our constant RELEASES-URL = 'https://github.com/nige123/nx1.nigelhamilton.com/releases/latest/download';
+
+#| the variable that names another place to update from: a mirror, or a
+#| folder of files as file:///..., which is how the tests update
+our constant UPDATE-VARIABLE = 'NX1_UPDATE_FROM';
+
+#| the file released for each system, by what `uname -s` and `uname -m` say
+our constant RELEASED-FILES = %(
+    'Linux x86_64'  => 'nx1-linux-x86_64',
+    'Darwin arm64'  => 'nx1-macos-universal',
+    'Darwin x86_64' => 'nx1-macos-universal',
+);
+
+#| a released file's sha256 is beside it, in a file with this ending
+our constant CHECKSUM-ENDING = '.sha256';
+
+#| the new file is fetched to beside the old, with this ending, so that
+#| putting it in place is one rename and never half done
+our constant NEW-FILE-ENDING = '.new';
+
+#| the programs that say a file's sha256, tried in order: Linux has the
+#| first, macOS the second
+our constant CHECKSUM-TOOLS = ('sha256sum', 'shasum -a 256');
+
+#| the program that fetches, and how long it may take, in seconds: to
+#| reach the release, and in all
+our constant FETCHER              = 'curl';
+our constant FETCH-CONNECT-WITHIN = 15;
+our constant FETCH-WITHIN         = 600;
+
+#| where Linux says which file a running program is
+our constant LINUX-OWN-FILE = '/proc/self/exe';
+
+#| a file anyone may run and only its owner may change
+our constant RUNS-FOR-ALL = 0o755;
+
+#| back to the start of the line, and wipe it: how one line of progress
+#| is written over, and then cleared away
+our constant WIPE-THE-LINE = "\r\e[2K";
 
 # --- the keys ---
 
@@ -203,6 +258,18 @@ our constant RESCUE-NAME = 'nx1';
 
 our constant REVERSE = "\e[7m";
 our constant PLAIN   = "\e[0m";
+
+#| nx1's blue: the title bar, the keys in the hints and what the status
+#| line says are bold white on it, and the cursor is the same blue. It is
+#| colour 33 of the 256 every terminal has, which is #0087ff. Where
+#| colour is not wanted the interface is drawn in reverse, and the cursor
+#| is left as the terminal has it.
+our constant BLUE         = "\e[1;97;48;5;33m";
+
+#| the same blue as ink: what the name in the welcome finishes in
+our constant BLUE-INK     = "\e[1;38;5;33m";
+our constant BLUE-CURSOR  = "\e]12;#0087ff\a";
+our constant PLAIN-CURSOR = "\e]112\a";
 
 #| the other screen, so the person's shell comes back as they left it; and
 #| no wrapping at the right edge, so a wide row is cut and never spills

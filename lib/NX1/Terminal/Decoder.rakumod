@@ -12,6 +12,7 @@ my constant Key = NX1::Terminal::Key;
 
 # bytes that mean something to a terminal
 my constant ESCAPE       = 0x1b;
+my constant LINE-FEED = 10;     # what Ctrl-J sends, and what ends a line in pasted text
 my constant DELETE       = 0x7f;
 my constant SPACE        = 0x20;
 my constant OPEN-BRACKET = 0x5b;    # Escape [ opens most keys' sequences
@@ -96,6 +97,7 @@ has @!waiting;      # bytes that have arrived and are not yet a whole key
 
 #| the keys in some bytes, together with any bytes that were waiting
 method keys-in (Blob $bytes) {
+    return (Key.named('ctrl-j'),) if self!is-ctrl-j-alone($bytes);
     @!waiting.append($bytes.list);
 
     my @keys;
@@ -103,6 +105,14 @@ method keys-in (Blob $bytes) {
         @keys.push($key);
     }
     return @keys;
+}
+
+#| Ctrl-J and a line break in pasted text are the same byte. Pressed, it
+#| arrives alone; pasted, it arrives among the text, and there it is Enter.
+method !is-ctrl-j-alone (Blob $bytes --> Bool) {
+    return False if @!waiting.elems;
+    return False if $bytes.elems != 1;
+    return $bytes[0] == LINE-FEED;
 }
 
 #| No more bytes came for a while: forget the start of a key that never

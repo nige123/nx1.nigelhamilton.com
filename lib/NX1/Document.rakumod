@@ -28,6 +28,15 @@ has Bool $.was-recomposed = False;
 # was changed, and how big it was. '' for a file that was not there.
 has Str $!as-last-seen = '';
 
+#| become another file: nothing is remembered of the last one
+method turn-to (Str $path) {
+    $!path           = $path;
+    $!line-ending    = UNIX-ENDING;
+    $!encoding       = 'utf8';
+    $!was-recomposed = False;
+    $!as-last-seen   = '';
+}
+
 #| Has something else changed the file since nx1 last read or wrote it?
 #| A file that has appeared, or gone, has changed too.
 method has-changed-on-disk (--> Bool) {

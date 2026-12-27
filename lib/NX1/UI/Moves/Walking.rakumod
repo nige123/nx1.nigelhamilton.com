@@ -8,12 +8,12 @@ use NX1::Text::Trail;
 use NX1::UI::Screen;
 use NX1::Words;
 
-#| The deeds that walk a trail: on to the next one, and back to the one
+#| The moves that walk a trail: on to the next one, and back to the one
 #| before. The trail in hand is the matches of the last search or, with
 #| nothing searched for, the places the text has been changed; a key puts
 #| one down and takes up the other. After each step the status line says
 #| which stop this is, of how many, and where the next one is.
-unit class NX1::UI::Deeds::Walking;
+unit class NX1::UI::Moves::Walking;
 
 my constant Place = NX1::Text::Place;
 my constant Trail = NX1::Text::Trail;

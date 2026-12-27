@@ -37,7 +37,7 @@ method choose (Str $question, Bool :$or-all = False --> Str) {
 }
 
 #| The person cancelled: say so on the status line. The answer is False,
-#| for a deed to give back as its own.
+#| for a move to give back as its own.
 method cancelled (--> Bool) {
     $!screen.remark(phrase('remark.cancelled'));
     return False;
@@ -81,9 +81,9 @@ method !choice-made (@choices --> Str) {
 sub edit-the-answer (NX1::UI::Prompt $prompt, NX1::Terminal::Key $key) {
     return $prompt.type($key.text) if $key.is-text;
 
-    my $deed = deed-for($key.name);
-    return if $deed eq '';
-    $prompt."$deed"() if $prompt.can($deed);
+    my $move = move-for($key.name);
+    return if $move eq '';
+    $prompt."$move"() if $prompt.can($move);
 }
 
 #| was the key pressed one that cancels?

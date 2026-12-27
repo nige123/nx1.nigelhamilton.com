@@ -1,6 +1,7 @@
 # Copyright Nige Ltd. Author: Nigel Hamilton.
 
 use NX1::CLI::Request;
+use NX1::CLI::Update;
 use NX1::Document;
 use NX1::Settings;
 use NX1::Terminal;
@@ -20,6 +21,7 @@ sub run-nx1 (@args) is export {
         when 'help'    { say phrase('cli.usage') }
         when 'version' { say phrase('cli.version', version => NX1::Version::VERSION) }
         when 'welcome' { play-the-welcome-again() }
+        when 'update'  { update-nx1() }
         when 'nothing' { stop-with($request.complaint) }
         default        { edit($request) }
     }
@@ -27,7 +29,7 @@ sub run-nx1 (@args) is export {
 
 #| open the editor on what was asked for
 sub edit (NX1::CLI::Request $request) {
-    my $terminal = NX1::Terminal.new;
+    my $terminal = NX1::Terminal.new(uses-colour => colour-is-wanted());
     stop-with(phrase('cli.needs-a-terminal')) unless $terminal.is-a-terminal;
     stop-at-once($terminal) unless welcome-the-first-time($terminal, uses-colour => colour-is-wanted());
 
@@ -44,7 +46,7 @@ sub edit (NX1::CLI::Request $request) {
 
 #| `nx1 welcome`: play the welcome again, and go back to the shell
 sub play-the-welcome-again {
-    my $terminal = NX1::Terminal.new;
+    my $terminal = NX1::Terminal.new(uses-colour => colour-is-wanted());
     stop-with(phrase('cli.needs-a-terminal')) unless $terminal.is-a-terminal;
 
     $terminal.open;

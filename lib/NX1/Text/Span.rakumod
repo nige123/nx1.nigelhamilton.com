@@ -20,6 +20,11 @@ method touches (Int $line --> Bool) {
     return $line <= $!to.line;
 }
 
+#| does it run on past the end of this line, taking in its line break?
+method runs-past (Int $line --> Bool) {
+    return $!to.line > $line;
+}
+
 #| the column it starts at on a line it touches
 method first-column-on (Int $line --> Int) {
     return $line == $!from.line ?? $!from.column !! 0;

@@ -1,0 +1,40 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+#| The file list: the names in a folder, and where each leads.
+
+use v6;
+use lib 'lib';
+use lib 't/lib';
+
+use Test;
+use NX1::FileList;
+use NX1Test;
+
+plan 14;
+
+my $folder = scratch-folder();
+$folder.add('src').mkdir;
+$folder.add('Docs').mkdir;
+$folder.add('zebra.txt').spurt("z\n");
+$folder.add('Apple.txt').spurt("a\n");
+$folder.add('.hidden').spurt("h\n");
+
+my @names = names-in($folder.Str);
+is @names[0], '../', 'the way up comes first';
+is @names[1, 2].join(' '), 'Docs/ src/', 'then the folders, each ending in a slash, in order whatever their case';
+is @names[3 .. *].join(' '), '.hidden Apple.txt zebra.txt', 'then the files, hidden ones among them';
+is names-in($folder.add('no-such-folder').Str).join(' '), '../', 'a folder that cannot be read still has its way up';
+
+ok is-folder-name('src/'), 'a name that ends in a slash is a folder';
+ok is-folder-name('../'), 'and so is the way up';
+nok is-folder-name('zebra.txt'), 'any other is a file';
+
+is path-under($folder.Str, 'src/'), $folder.add('src').Str, 'a folder\'s name leads into it';
+is path-under($folder.Str, 'zebra.txt'), $folder.add('zebra.txt').Str, 'a file\'s name leads to the file';
+is path-under($folder.add('src').Str, '../'), $folder.Str, 'and the way up leads to the folder above';
+
+is folder-of($folder.add('zebra.txt').Str), $folder.Str, 'a file\'s folder is the one it is in';
+is folder-of(''), '.'.IO.absolute, 'a text with no file is in the folder nx1 was started in';
+
+is place-of-name-starting(@names, 'a'), 4, 'a letter finds the first name that starts with it, whatever its case';
+nok place-of-name-starting(@names, 'q').defined, 'and nowhere when none does';

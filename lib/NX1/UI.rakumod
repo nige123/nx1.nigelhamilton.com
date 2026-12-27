@@ -10,12 +10,13 @@ use NX1::Terminal::Key;
 use NX1::Text::Buffer;
 use NX1::Text::Place;
 use NX1::UI::Asker;
-use NX1::UI::Deeds::Completing;
-use NX1::UI::Deeds::Files;
-use NX1::UI::Deeds::Finding;
-use NX1::UI::Deeds::Folding;
-use NX1::UI::Deeds::Jumping;
-use NX1::UI::Deeds::Walking;
+use NX1::UI::Moves::Completing;
+use NX1::UI::Moves::Files;
+use NX1::UI::Moves::Browsing;
+use NX1::UI::Moves::Finding;
+use NX1::UI::Moves::Folding;
+use NX1::UI::Moves::Jumping;
+use NX1::UI::Moves::Walking;
 use NX1::UI::Help;
 use NX1::UI::Keymap;
 use NX1::UI::Keys;
@@ -23,9 +24,9 @@ use NX1::UI::Screen;
 use NX1::UI::View;
 use NX1::Words;
 
-#| The interface: it takes each key and has its deed done. The deeds on
-#| files, the deeds that find, walk a trail, complete a word and jump are
-#| classes of their own, and a deed that only changes the text is the
+#| The interface: it takes each key and has its move done. The moves on
+#| files, the moves that find, walk a trail, complete a word and jump are
+#| classes of their own, and a move that only changes the text is the
 #| editor's. The few here are about the sitting itself: leaving, the
 #| help, where the cursor is.
 unit class NX1::UI;
@@ -49,25 +50,25 @@ has NX1::UI::Screen $!screen;       # what is on show
 has NX1::UI::Keys   $!keys;         # the keys on their way in
 has NX1::UI::Asker  $!asker;        # asks on the status line
 
-has NX1::UI::Deeds::Files   $!files;        # does the deeds on files
-has NX1::UI::Deeds::Finding $!finding;      # does the deeds that find
-has NX1::UI::Deeds::Walking $!walking;      # walks to the next one
+has NX1::UI::Moves::Files   $!files;        # does the moves on files
+has NX1::UI::Moves::Finding $!finding;      # does the moves that find
+has NX1::UI::Moves::Walking $!walking;      # walks to the next one
 
-has NX1::UI::Deeds::Completing $!completing;    # completes the word being typed
-has NX1::UI::Deeds::Folding    $!folding;       # folds sections away
-has NX1::UI::Deeds::Jumping    $!jumping;       # jumps with jmp
+has NX1::UI::Moves::Completing $!completing;    # completes the word being typed
+has NX1::UI::Moves::Folding    $!folding;       # folds sections away
+has NX1::UI::Moves::Browsing   $!browsing;      # goes to another file
+has NX1::UI::Moves::Jumping    $!jumping;       # jumps with jmp
 
 has NX1::Syntax::Highlighter $!highlighter = NX1::Syntax::Highlighter.new;
 
 has Bool $!has-finished = False;
 
-# While the help is on show it has an editor of its own. The text's own
-# editor is never put aside, so it is always there to rescue.
-has $!help;
-
-#| bring together the screen, the keys, the asker and those who do deeds
+#| bring together the screen, the keys, the asker and those who do moves
 submethod TWEAK {
-    $!screen = NX1::UI::Screen.new(terminal => $!terminal);
+    $!screen = NX1::UI::Screen.new(
+        terminal    => $!terminal,
+        uses-colour => $!uses-colour,
+    );
     $!screen.show-hints(hints-for(editing-hints()));
 
     $!keys = NX1::UI::Keys.new(
@@ -79,38 +80,47 @@ submethod TWEAK {
         screen => $!screen,
         keys   => $!keys,
     );
-    self!bring-in-those-who-do-deeds;
+    self!bring-in-those-who-do-moves;
 }
 
-#| each kind of deed has a doer of its own, given what it works on
-method !bring-in-those-who-do-deeds {
-    $!files = NX1::UI::Deeds::Files.new(
+#| each kind of move has a doer of its own, given what it works on
+method !bring-in-those-who-do-moves {
+    $!files = NX1::UI::Moves::Files.new(
         document => $!document,
         editor   => $!editor,
         screen   => $!screen,
         asker    => $!asker,
     );
-    $!walking = NX1::UI::Deeds::Walking.new(
+    $!walking = NX1::UI::Moves::Walking.new(
         editor => $!editor,
         screen => $!screen,
     );
-    $!finding = NX1::UI::Deeds::Finding.new(
+    $!finding = NX1::UI::Moves::Finding.new(
         editor  => $!editor,
         screen  => $!screen,
         asker   => $!asker,
         walking => $!walking,
     );
-    $!completing = NX1::UI::Deeds::Completing.new(
+    $!completing = NX1::UI::Moves::Completing.new(
         editor => $!editor,
         screen => $!screen,
     );
-    $!folding = NX1::UI::Deeds::Folding.new(
+    $!folding = NX1::UI::Moves::Folding.new(
         editor => $!editor,
         screen => $!screen,
         folds  => $!screen.view.folds,
     );
-    $!jumping = NX1::UI::Deeds::Jumping.new(
+    $!browsing = NX1::UI::Moves::Browsing.new(
+        document => $!document,
+        editor   => $!editor,
+        screen   => $!screen,
+        keys     => $!keys,
+        asker    => $!asker,
+        files    => $!files,
+    );
+    $!jumping = NX1::UI::Moves::Jumping.new(
         terminal => $!terminal,
+        editor   => $!editor,
         screen   => $!screen,
         files    => $!files,
     );
@@ -142,26 +152,41 @@ method run {
     }
 }
 
-#| one key at the text: type it, or do its deed; either way the folds
+#| one key at the text: type it, or do its move; either way the folds
 #| are then kept true to the text and the cursor
 method !act-on (NX1::Terminal::Key $key) {
     my $was-at = $!editor.cursor;
     $!screen.go-quiet;
-    $!folding.settle-after(self!deed-done-for($key), $was-at);
+    my $move = self!move-done-for($key);
+    $!folding.settle-after($move, $was-at);
+    self!keep-or-let-go-of-the-selection($move);
 }
 
-#| type a key's text or do its deed, and say which deed was done: '' for
+#| A selection lasts while it is being made: the keys that select say how
+#| much is selected, and any other key lets it go.
+method !keep-or-let-go-of-the-selection (Str $move) {
+    return $!editor.stop-selecting unless $move.starts-with('select-');
+    $!screen.remark(phrase-counting('remark.selected', $!editor.selected-line-count));
+}
+
+#| type a key's text or do its move, and say which move was done: '' for
 #| typing, and for a key that does nothing
-method !deed-done-for (NX1::Terminal::Key $key --> Str) {
+method !move-done-for (NX1::Terminal::Key $key --> Str) {
     return self!type($key.text) if $key.is-text;
     return '' if $key.name eq 'unknown';                    # a key the terminal has and nx1 has no name for
 
-    my $deed = deed-for($key.name);
-    return self!say-it-does-nothing($key) if $deed eq '';
+    my $move = self!move-for($key.name);
+    return self!say-it-does-nothing($key) if $move eq '';
 
-    self!do($deed);
+    self!do($move);
     self!pass-on-the-editors-remark;
-    return $deed;
+    return $move;
+}
+
+#| the move a key does: its own, or another while lines are selected
+method !move-for (Str $key --> Str) {
+    return move-for($key) unless $!editor.has-selection;
+    return move-on-a-selection($key) || move-for($key);
 }
 
 method !type (Str $text --> Str) {
@@ -174,22 +199,22 @@ method !say-it-does-nothing (NX1::Terminal::Key $key --> Str) {
     return '';
 }
 
-#| do a deed: whoever has it does it
-method !do (Str $deed) {
-    self!doer-of($deed)."$deed"();
+#| do a move: whoever has it does it
+method !do (Str $move) {
+    self!doer-of($move)."$move"();
 }
 
-#| Whoever does a deed: this interface, one of the classes of deeds, or
-#| the editor, which has every deed that only changes the text. They are
-#| asked in that order, and nobody is the answer for no such deed.
-method !doer-of (Str $deed) {
-    my @doers = (self, $!files, $!finding, $!walking, $!completing, $!folding, $!jumping, $!editor);
-    return @doers.first({ so .can($deed) });
+#| Whoever does a move: this interface, one of the classes of moves, or
+#| the editor, which has every move that only changes the text. They are
+#| asked in that order, and nobody is the answer for no such move.
+method !doer-of (Str $move) {
+    my @doers = (self, $!files, $!browsing, $!finding, $!walking, $!completing, $!folding, $!jumping, $!editor);
+    return @doers.first({ so .can($move) });
 }
 
-#| is there anybody to do this deed?
-method can-do (Str $deed --> Bool) {
-    return self!doer-of($deed).defined;
+#| is there anybody to do this move?
+method can-do (Str $move --> Bool) {
+    return self!doer-of($move).defined;
 }
 
 #| the editor's remark is a key to its words: say them on the status line
@@ -198,7 +223,7 @@ method !pass-on-the-editors-remark {
     $!screen.remark(phrase($key)) if $key ne '';
 }
 
-# ---------------------------------------------------------------- the deeds
+# ---------------------------------------------------------------- the moves
 
 #| leave nx1, asking first about text that has not been saved
 method leave {
@@ -228,43 +253,38 @@ method redraw {
     $!terminal.redraw-everything;
 }
 
-#| Show the help in place of the text. It is a text of its own in an
-#| editor of its own, so the keys that move the cursor move through it,
-#| and no key can change it.
+#| Show the help in place of the text. It is a page: a text of its own in
+#| an editor of its own, so the keys that move the cursor move through
+#| it, and no key can change it.
 method show-help {
-    my @lines     = help-lines();
-    my @hints     = $!screen.hints;
-    my $text-view = $!screen.view;
+    my @lines = help-lines();
+    my $help  = NX1::Editor.new(buffer => NX1::Text::Buffer.new(:@lines));
 
-    $!help = NX1::Editor.new(buffer => NX1::Text::Buffer.new(:@lines));
-    $!screen.look-through(NX1::UI::View.new);
-    $!screen.show-hints((hint-to('close-help'),));
-
-    self!read-the-help;
-
-    $!help = Nil;
-    $!screen.look-through($text-view);
-    $!screen.show-hints(@hints);
+    $!screen.turn-to($help, phrase('title.help'), (hint-to('close-help'),));
+    self!read($help);
+    $!screen.turn-back;
 }
 
 #| take keys in the help until one closes it; only moving is allowed
-method !read-the-help {
+method !read (NX1::Editor $help) {
     loop {
         my $key = $!keys.next-key;
         last if is-key-to('close-help', $key.name);
 
-        my $deed = deed-for($key.name);
-        $!help."$deed"() if $deed.starts-with('move-');
+        my $move = move-for($key.name);
+        $help."$move"() if goes-somewhere($move);
     }
 }
 
 # ----------------------------------------------------------------- drawing
 
-#| draw the screen: the help while it is up, otherwise the text
+#| draw the screen: a page while one is up (the help, the file list),
+#| otherwise the text
 method !draw {
-    return $!screen.draw($!help, phrase('title.help')) with $!help;
+    return $!screen.draw($!screen.page, $!screen.page-title) with $!screen.page;
 
     $!highlighter.read-as(self!syntax-of-the-text);
+    $!screen.light-up($!editor.selection) if $!editor.has-selection;
     $!screen.draw($!editor, self!name-of-the-text,
         highlighter => $!highlighter,
         offer       => self!offer,
@@ -288,9 +308,9 @@ method !syntax-of-the-text (--> Str) {
     return syntax-of($!document.path, $buffer.lines-between(0, $last));
 }
 
-#| what the title calls the text: its file, or a buffer with no name yet
+#| what the title calls the text: its file; nothing for a text that has
+#| no file yet, where the title bar says only nx1
 method !name-of-the-text (--> Str) {
-    return phrase('title.new-buffer') if $!document.path eq '';
     return $!document.path;
 }
 

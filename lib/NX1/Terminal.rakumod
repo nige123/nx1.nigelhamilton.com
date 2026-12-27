@@ -16,6 +16,8 @@ my constant USUAL-ROWS             = NX1::Settings::USUAL-ROWS;
 my constant USUAL-COLUMNS          = NX1::Settings::USUAL-COLUMNS;
 my constant IDLE-TENTHS            = NX1::Settings::IDLE-TENTHS;
 my constant ENTER-SCREEN           = NX1::Settings::ENTER-SCREEN;
+my constant BLUE-CURSOR  = NX1::Settings::BLUE-CURSOR;
+my constant PLAIN-CURSOR = NX1::Settings::PLAIN-CURSOR;
 my constant CLEAR-SCREEN           = NX1::Settings::CLEAR-SCREEN;
 my constant SHOW-CURSOR            = NX1::Settings::SHOW-CURSOR;
 my constant LEAVE-SCREEN           = NX1::Settings::LEAVE-SCREEN;
@@ -34,6 +36,9 @@ sub read-from-keyboard (int32 $fd, Blob $into, size_t $most --> ssize_t) is nati
 
 has Int $.rows    = USUAL-ROWS;
 has Int $.columns = USUAL-COLUMNS;
+
+#| is the cursor drawn in nx1's blue while nx1 has the terminal?
+has Bool $.uses-colour = True;
 
 has NX1::Terminal::Decoder $!decoder = NX1::Terminal::Decoder.new;
 has Str $!settings-as-found = '';   # what `stty -g` said, to put back at the end
@@ -67,6 +72,7 @@ method open {
     self!measure;
     @!rows-on-show = ();
     self!send(ENTER-SCREEN ~ CLEAR-SCREEN);
+    self!send(BLUE-CURSOR) if $!uses-colour;
 }
 
 #| A change of size and being told to stop arrive as signals, and are
@@ -88,6 +94,7 @@ method close {
     return unless $!is-open;
 
     $!is-open = False;
+    self!send(PLAIN-CURSOR) if $!uses-colour;
     self!send(SHOW-CURSOR ~ LEAVE-SCREEN);
     said-by('stty', $!settings-as-found);
 }

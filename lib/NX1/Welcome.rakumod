@@ -6,11 +6,13 @@ use NX1::Welcome::Canvas;
 use NX1::Welcome::Texticon;
 use NX1::Words;
 
-#| The welcome: what a person sees the first time nx1 runs. A cursor types
-#| nx1's name in letters built of blocks and stays on as its 1, then what
-#| nx1 is, in a line; then the few keys to know and the first step are
-#| shown, and the name rides a wave with colours running through it until
-#| a key is pressed. The 1 and the arrow in the x are lit: the next one.
+#| The welcome: what a person sees the first time nx1 runs. An arrow comes
+#| in from the left edge, and nx1's name is typed after it in letters
+#| built of blocks: > nx1. Then what nx1 is for, in a line; then the few
+#| keys to know and the first step are shown. Colours run through the
+#| name, left to right, while it is typed, and the arrow is lit: it points
+#| on to the next one. Then the welcome finishes with the arrow and the
+#| name in solid blue, and is still. Nothing moves up or down.
 #|
 #| A frame is worked out from the time since the welcome began and from
 #| nothing else: no clock, no keys, no disk. So a slow terminal drops
@@ -26,21 +28,20 @@ my constant CHARACTER-EVERY = NX1::Settings::WELCOME-CHARACTER-EVERY;
 my constant KEYS-AT         = NX1::Settings::WELCOME-KEYS-AT;
 my constant ENDS-AT         = NX1::Settings::WELCOME-ENDS-AT;
 my constant STILL           = NX1::Settings::WELCOME-STILL;
-my constant WAVE-PERIOD     = NX1::Settings::WAVE-PERIOD;
-my constant WAVE-LAG        = NX1::Settings::WAVE-LAG;
-my constant ONE-BEATS       = NX1::Settings::ONE-BEATS;
 my constant LIT             = NX1::Settings::WELCOME-LIT;
 my constant RAINBOW         = NX1::Settings::RAINBOW;
 my constant RAINBOW-BAND    = NX1::Settings::RAINBOW-BAND;
 my constant RAINBOW-STEP    = NX1::Settings::RAINBOW-STEP;
 my constant FEWEST-ROWS     = NX1::Settings::WELCOME-FEWEST-ROWS;
 my constant FEWEST-COLUMNS  = NX1::Settings::WELCOME-FEWEST-COLUMNS;
-my constant DEEDS           = NX1::Settings::WELCOME-DEEDS;
+my constant MOVES           = NX1::Settings::WELCOME-MOVES;
 my constant KEY-COLUMN      = NX1::Settings::WELCOME-KEY-COLUMN;
 my constant REVERSE         = NX1::Settings::REVERSE;
+my constant BLUE            = NX1::Settings::BLUE;
+my constant BLUE-INK        = NX1::Settings::BLUE-INK;
 
-# The rows of the welcome, counted from its top. The name has a row above
-# and a row below it to ride the wave in.
+# The rows of the welcome, counted from its top. The name has a row of
+# air above it and below it.
 my constant NAME-ROW       = 1;
 my constant STRAPLINE-ROW  = 7;
 my constant KEYS-ROW       = 9;
@@ -98,18 +99,17 @@ method !start-a-frame (Int $ms) {
     $!ms     = $!less-motion ?? ENDS-AT !! $ms;
 }
 
-#| the letters typed so far, each where the wave has lifted it, and the
-#| cursor that types them, which stays on as the 1
+#| The name: the arrow, which comes in from the left edge to its place,
+#| and then the letters typed so far, each in its place after it
 method !draw-the-name {
     my @columns = letter-columns();
-    my $typed   = self!letters-typed;
     my $left    = self!left-of(texticon-width());
     my $row     = self!top + NAME-ROW;
 
-    for ^$typed -> $index {
-        self!draw-letter($index, $row + self!lift-of($index), $left + @columns[$index]);
+    self!draw-the-arrow($row, self!arrow-column($left));
+    for ^self!letters-typed -> $index {
+        self!draw-letter($index, $row, $left + @columns[$index]);
     }
-    self!draw-the-one($row + self!lift-of(texticon-letters().elems), $left + cursor-column-after($typed));
 }
 
 #| what nx1 is, in a line, typed a character at a time
@@ -124,13 +124,19 @@ method !draw-the-keys {
     return if $!ms < KEYS-AT;
 
     my $left = self!left-of(2 * KEY-COLUMN);
-    for hints-for(DEEDS).kv -> $index, $hint {
+    for hints-for(MOVES).kv -> $index, $hint {
         self!draw-key($hint, self!top + KEYS-ROW + $index div 2, $left + $index % 2 * KEY-COLUMN);
     }
 }
 
+#| a key is drawn as the hints draw it: in nx1's blue, or in reverse
+method !key-colour (--> Str) {
+    return BLUE if $!uses-colour;
+    return REVERSE;
+}
+
 method !draw-key ($hint, Int $row, Int $column) {
-    $!canvas.put($row, $column, $hint.key, REVERSE);
+    $!canvas.put($row, $column, $hint.key, self!key-colour);
     $!canvas.put($row, $column + $hint.key.chars + 1, $hint.value);
 }
 
@@ -142,31 +148,26 @@ method !draw-the-first-step {
     $!canvas.put(self!top + FIRST-STEP-ROW, self!left-of($words.chars), $words);
 }
 
-#| a letter, with the colours of the moment running through it; the
-#| arrow in the x is lit
+#| a letter, with the colours of the moment running through it
 method !draw-letter (Int $letter, Int $row, Int $column) {
     for texticon-letters()[$letter].kv -> $line, $blocks {
-        self!draw-blocks($blocks, $row + $line, $column, :$letter);
+        self!draw-blocks($blocks, $row + $line, $column);
     }
 }
 
-#| the cursor, which is the 1: lit, or in the colours of the moment
-method !draw-the-one (Int $row, Int $column) {
-    my $is-lit = self!one-is-lit;
-    for texticon-cursor().kv -> $line, $blocks {
-        self!draw-blocks($blocks, $row + $line, $column, :$is-lit);
+#| the arrow, lit
+method !draw-the-arrow (Int $row, Int $column) {
+    for texticon-arrow().kv -> $line, $blocks {
+        self!draw-blocks($blocks, $row + $line, $column, is-lit => True);
     }
 }
 
-#| One row of a letter or of the 1: each block lit, or in the colour of
-#| its column. A space is a gap. The letter is said so that its arrow, if
-#| it has one, is lit.
-method !draw-blocks (Str $blocks, Int $row, Int $column, Bool :$is-lit = False, Int :$letter = -1) {
+#| One row of a letter or of the arrow: each block lit, or in the colour
+#| of its column. A space is a gap.
+method !draw-blocks (Str $blocks, Int $row, Int $column, Bool :$is-lit = False) {
     for $blocks.comb.kv -> $index, $block {
         next if $block eq ' ';
-
-        my $lit = ($is-lit or is-in-the-arrow($letter, $index));
-        $!canvas.put($row, $column + $index, $block, self!colour-at($column + $index, :$lit));
+        $!canvas.put($row, $column + $index, $block, self!colour-at($column + $index, lit => $is-lit));
     }
 }
 
@@ -184,34 +185,26 @@ method !characters-typed (Str $words --> Int) {
     return min($words.chars, ($!ms - STRAPLINE-AT) div CHARACTER-EVERY);
 }
 
-#| How far the wave has lifted a letter: a row up, a row down, or not at
-#| all. The name is still while it is typed, and each letter joins the
-#| wave a little after the one before it.
-method !lift-of (Int $index --> Int) {
-    return 0 if $!less-motion;
-
-    my $riding = $!ms - STRAPLINE-AT - $index * WAVE-LAG * WAVE-PERIOD;
-    return 0 if $riding < 0;
-    return sin(2 * pi * $riding / WAVE-PERIOD).round.Int;
+#| Where the arrow is: on its way from the left edge of the window, or
+#| at its place before the name, which it reaches as the first letter is
+#| typed. It only ever moves from left to right.
+method !arrow-column (Int $place --> Int) {
+    return $place if $!ms >= TYPING-STARTS;
+    return $place * $!ms div TYPING-STARTS;
 }
 
-#| The 1 is lit while it is the cursor typing the name, and when the
-#| welcome is still. After that it beats: lit, then in the colours of the
-#| moment. It never goes out, so the name always reads nx1.
-method !one-is-lit (--> Bool) {
-    return True if $!less-motion;
-    return True if $!ms < STRAPLINE-AT;
-    return $!ms div ONE-BEATS %% 2;
-}
-
-#| the colour of a block: lit, or the colour running through its column
-#| at this moment; none where colour is not wanted
+#| The colour of a block: lit, or the colour running through its column
+#| at this moment; none where colour is not wanted. The colours run from
+#| left to right, the way the arrow points. Once the keys are shown the
+#| welcome is all there, and the arrow and the name finish in solid blue.
 method !colour-at (Int $column, Bool :$lit = False --> Str) {
     return '' unless $!uses-colour;
+    return BLUE-INK if $!ms >= KEYS-AT;
     return LIT if $lit;
 
-    my $band = ($column + $!ms div RAINBOW-STEP) div RAINBOW-BAND;
-    return RAINBOW[$band % RAINBOW.elems];
+    my $round = RAINBOW.elems * RAINBOW-BAND;               # the columns one round of the colours covers
+    my $moved = $!ms div RAINBOW-STEP % $round;
+    return RAINBOW[($column + $round - $moved) div RAINBOW-BAND % RAINBOW.elems];
 }
 
 # -------------------------------------------------------------- the places

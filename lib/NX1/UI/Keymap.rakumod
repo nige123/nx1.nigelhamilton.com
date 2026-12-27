@@ -3,9 +3,11 @@
 use NX1::Settings;
 use NX1::Words;
 
-#| Which key does what. A deed is the name of a method: one of the editor's
-#| (move-left, cut-line) or one of the UI's (write-out, where-is). The keys
-#| are nano's, so hands that know nano know nx1.
+#| Which key does what. A move is the name of a method: one of the editor's
+#| (go-left, cut-line) or one of the UI's (write-out, where-is). Every
+#| move has a key held with Ctrl, or a key with a name of its own (an
+#| arrow, Tab, F8): none needs Alt, which not every keyboard and terminal
+#| passes on.
 unit module NX1::UI::Keymap;
 
 # Settings get short names of their own here. Raku++ reads a full name such
@@ -14,7 +16,7 @@ my constant CTRL-MARK  = NX1::Settings::CTRL-MARK;
 my constant ALT-MARK   = NX1::Settings::ALT-MARK;
 my constant SHIFT-MARK = NX1::Settings::SHIFT-MARK;
 
-# Every deed and the keys that do it, in the order the help lists them.
+# Every move and the keys that do it, in the order the help lists them.
 # The first key of each is the one its hint shows.
 my constant BINDINGS = (
     'show-help'          => <ctrl-g f1>,
@@ -22,38 +24,39 @@ my constant BINDINGS = (
     'write-out'          => <ctrl-o f3>,
     'save'               => <ctrl-s>,
     'read-file'          => <ctrl-r f5>,
+    'go-to-file'         => <ctrl-t>,
+    'jump'               => <ctrl-j f4>,
 
     'where-is'           => <ctrl-w f6>,
-    'find-next'          => <alt-w>,
-    'find-previous'      => <alt-q>,
-    'next-one'           => <alt-. f8>,
-    'previous-one'       => <alt-, f7>,
-    'other-trail'        => <alt-t>,
-    'replace'            => ('ctrl-\\', 'alt-r'),
-    'go-to-line'         => <ctrl-_ alt-g>,
+    'next-one'           => <ctrl-n f8>,
+    'previous-one'       => <ctrl-p f7>,
+    'other-trail'        => <ctrl-b>,
+    'replace'            => ('ctrl-\\',),
+    'go-to-line'         => <ctrl-_>,
     'show-location'      => <ctrl-c f11>,
-    'fold'               => <alt-f f12>,
-    'fold-all'           => <alt-o>,
-    'jump'               => <alt-j f4>,
+    'fold'               => <ctrl-f f12>,
+    'fold-all'           => <ctrl-q>,
 
+    'select-down'        => <shift-down ctrl-down>,
+    'select-up'          => <shift-up ctrl-up>,
     'cut-line'           => <ctrl-k f9>,
-    'copy-line'          => <alt-6>,
+    'copy-line'          => <ctrl-^>,
     'paste'              => <ctrl-u f10>,
-    'undo'               => <alt-u>,
-    'redo'               => <alt-e>,
+    'undo'               => <ctrl-z>,
+    'redo'               => <ctrl-y>,
 
-    'move-left'          => <left ctrl-b>,
-    'move-right'         => <right ctrl-f>,
-    'move-up'            => <up ctrl-p>,
-    'move-down'          => <down ctrl-n>,
-    'move-word-left'     => <ctrl-left alt-space>,
-    'move-word-right'    => <ctrl-right ctrl-space>,
-    'move-to-line-start' => <home ctrl-a>,
-    'move-to-line-end'   => <end ctrl-e>,
-    'move-page-up'       => <page-up ctrl-y>,
-    'move-page-down'     => <page-down ctrl-v>,
-    'move-to-start'      => ('ctrl-home', 'alt-\\'),
-    'move-to-end'        => <ctrl-end alt-/>,
+    'go-left'          => <left>,
+    'go-right'         => <right>,
+    'go-up'            => <up>,
+    'go-down'          => <down>,
+    'go-word-left'     => <ctrl-left>,
+    'go-word-right'    => <ctrl-right ctrl-space>,
+    'go-to-line-start' => <home ctrl-a>,
+    'go-to-line-end'   => <end ctrl-e>,
+    'go-page-up'       => <page-up>,
+    'go-page-down'     => <page-down ctrl-v>,
+    'go-to-start'      => <ctrl-home>,
+    'go-to-end'        => <ctrl-end>,
 
     'break-line'         => <enter>,
     'complete'           => <tab ctrl-]>,
@@ -63,10 +66,18 @@ my constant BINDINGS = (
     'redraw'             => <ctrl-l>,
 );
 
+# the moves that only take the cursor somewhere: the ones that work in the
+# help and the file list too, and that step over a fold
+my constant CURSOR-MOVES = <
+    go-left          go-right       go-up       go-down
+    go-word-left     go-word-right  go-page-up  go-page-down
+    go-to-line-start go-to-line-end go-to-start go-to-end
+>;
+
 # the hints under the text, two to a column: read down, then across
 my constant EDITING-HINTS = <
-    show-help leave      write-out read-file  where-is      replace
-    cut-line  paste      undo      redo       next-one      go-to-line
+    show-help leave      next-one  previous-one  where-is  replace
+    go-to-file jump      cut-line  paste         undo      redo
 >;
 
 # The keys that answer a question on the status line, or close the help,
@@ -75,6 +86,14 @@ my constant ANSWER-KEYS = %(
     'accept'     => <enter>,
     'cancel'     => <ctrl-c escape>,
     'close-help' => <ctrl-x ctrl-g ctrl-c escape f1>,
+    'close-list' => <ctrl-x ctrl-t ctrl-c escape>,
+    'up-a-folder'      => <backspace left>,
+);
+
+# While lines are selected, a key here does this move in place of its
+# own: Ctrl-C copies the selection, as it does nearly everywhere else.
+my constant ON-A-SELECTION = %(
+    'ctrl-c' => 'copy-line',
 );
 
 # what a key is held with, as its name starts, and the mark that is written for it
@@ -89,31 +108,42 @@ sub keys-of ($binding) {
     return $binding.value.list;
 }
 
-#| a binding the other way round: each of its keys, paired with its deed
-sub deed-by-key ($binding) {
+#| a binding the other way round: each of its keys, paired with its move
+sub move-by-key ($binding) {
     return keys-of($binding).map(-> $key { Pair.new($key, $binding.key) }).Slip;
 }
 
-my %deed-for = BINDINGS.map(-> $binding { deed-by-key($binding) });
+my %move-for = BINDINGS.map(-> $binding { move-by-key($binding) });
 
-#| the deed a key does; '' for a key that does nothing
-sub deed-for (Str $key --> Str) is export {
-    return %deed-for{$key} // '';
+#| the move a key does; '' for a key that does nothing
+sub move-for (Str $key --> Str) is export {
+    return %move-for{$key} // '';
 }
 
-#| every deed, in the order the help lists them
-sub all-deeds is export {
+#| the move a key does while lines are selected, where that is not its
+#| usual one; '' when it is
+sub move-on-a-selection (Str $key --> Str) is export {
+    return ON-A-SELECTION{$key} // '';
+}
+
+#| is this a move that only takes the cursor somewhere?
+sub goes-somewhere (Str $move --> Bool) is export {
+    return so CURSOR-MOVES.grep({ $_ eq $move });
+}
+
+#| every move, in the order the help lists them
+sub all-moves is export {
     return BINDINGS.map({ .key }).List;
 }
 
-#| the keys that do a deed, as their labels
-sub labels-for (Str $deed) is export {
-    my $binding = BINDINGS.first({ .key eq $deed });
+#| the keys that do a move, as their labels
+sub labels-for (Str $move) is export {
+    my $binding = BINDINGS.first({ .key eq $move });
     return () without $binding;
     return keys-of($binding).map({ label-for($_) }).List;
 }
 
-#| the deeds hinted at under the text
+#| the moves hinted at under the text
 sub editing-hints is export {
     return EDITING-HINTS.List;
 }
@@ -128,9 +158,9 @@ sub is-key-to (Str $answer, Str $key --> Bool) is export {
     return so keys-to($answer).grep({ $_ eq $key });
 }
 
-#| A key as it is written in the hints and the help, nano's way: ^X for
-#| Ctrl-X, M-U for Alt-U. A key with a name of its own (Up, PgDn) has its
-#| label in the words; a letter is written as a capital.
+#| A key as it is written in the hints and the help: ^X for Ctrl-X. A key
+#| with a name of its own (Up, PgDn) has its label in the words; a letter
+#| is written as a capital.
 sub label-for (Str $key --> Str) is export {
     my $held = HELD-MARKS.first({ $key.starts-with(.key) });
     return $held.value ~ label-for($key.substr($held.key.chars)) with $held;

@@ -2,7 +2,7 @@
 
 use NX1::Settings;
 
-#| The title bar: nx1 and its version on the left, the file's name in the
+#| The title bar: nx1's texticon on the left, the file's name in the
 #| middle, and "Modified" on the right once the text has changed.
 unit module NX1::UI::Title;
 
@@ -16,12 +16,12 @@ my constant CUT-SHORT = NX1::Settings::CUT-SHORT;
 #| The title bar, as wide as the screen. The word for "changed" takes its
 #| room on the right whether or not it is said, so the name does not jump
 #| sideways when the text is first changed.
-sub title-bar (Str :$program, Str :$name, Str :$changed-word, Bool :$is-changed, Int :$columns --> Str) is export {
+sub title-bar (Str :$program, Str :$name, Str :$changed-word, Bool :$is-changed, Int :$columns, Str :$drawn-in = REVERSE --> Str) is export {
     my $left  = MARGIN ~ $program;
     my $right = ($is-changed ?? $changed-word !! ' ' x $changed-word.chars) ~ MARGIN;
     my $room  = $columns - $left.chars - $right.chars;
     my $bar   = $left ~ centred(shortened($name, $room - 2), $room) ~ $right;
-    return REVERSE ~ cut-to($bar, $columns) ~ PLAIN;
+    return $drawn-in ~ cut-to($bar, $columns) ~ PLAIN;
 }
 
 #| a name too long for its room keeps its end, where the file's own name is

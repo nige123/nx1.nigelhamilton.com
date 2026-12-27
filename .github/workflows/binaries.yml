@@ -17,6 +17,9 @@ on:
 env:
   RAKUPP_VERSION: v5.12.0      # pinned; run every system again when it moves
   APP: nx1                     # the file name people run
+  # The files a release carries are named nx1-<target>, with a .sha256 beside
+  # each. `nx1 update` in every copy already installed fetches them by those
+  # names: they must not change.
   ENTRY: bin/nx1               # the Raku script to compile
 jobs:
   build:

@@ -13,7 +13,7 @@ use NX1::UI::Layout;
 use NX1::UI::Prompt;
 use NX1::UI::Title;
 
-plan 33;
+plan 35;
 
 #| a row with its colours taken out
 sub plain (Str $row) { $row.subst(/ \e '[' <[0..9;]>* 'm' /, '', :g) }
@@ -72,24 +72,26 @@ is @rows.elems, 2, 'the hints make two rows';
 is plain(@rows[0]).chars, 78, 'each row fits the screen';
 ok plain(@rows[0]).starts-with('^G Help'), 'the first row starts with the first hint';
 ok plain(@rows[1]).starts-with('^X Exit'), 'and the second with the one under it';
-ok plain(@rows[0]).contains('M-. Next One'), 'a wide screen shows every hint';
-nok plain(hint-rows(@hints, 40)[0]).contains('M-. Next One'), 'a narrow one shows as many as fit';
+ok plain(@rows[0]).contains('^Z Undo'), 'a wide screen shows every hint';
+nok plain(hint-rows(@hints, 40)[0]).contains('^Z Undo'), 'a narrow one shows as many as fit';
 
 # --- key labels and the help
 is label-for('ctrl-x'),   '^X',   'Ctrl-X is written ^X';
-is label-for('alt-u'),    'M-U',  'Alt-U is written M-U';
+is label-for('alt-u'),    'Alt-U', 'Alt-U is written out, for saying that it does nothing';
 is label-for('page-up'),  'PgUp', 'a named key has a short label';
 is label-for('ctrl-left'), '^Left', 'Ctrl with a named key';
-is deed-for('ctrl-k'), 'cut-line', 'a key has its deed';
-is deed-for('ctrl-t'), '', 'or none';
+is move-for('ctrl-k'), 'cut-line', 'a key has its move';
+is move-for('alt-u'), '', 'or none: no move is on a key held with Alt';
+nok all-moves().map({ |labels-for($_) }).grep({ .starts-with('Alt-') }), 'no move at all needs Alt';
+ok all-moves().map({ labels-for($_)[0] }).grep({ .starts-with('^') }).elems > 20, 'most are on a key held with Ctrl';
 
 my @help = help-lines();
-ok @help.first({ .contains('^K') and .contains('Cut the line') }), 'the help lists each deed with its keys';
+ok @help.first({ .contains('^K') and .contains('Cut the line') }), 'the help lists each move with its keys';
 
-# every deed a key is bound to is something the editor or the interface can do
+# every move a key is bound to is something the editor or the interface can do
 my $ui = NX1::UI.new(terminal => Any);
-my @impossible = all-deeds().grep({ not $ui.can-do($_) });
-is @impossible.join(' '), '', 'every deed bound to a key can be done';
+my @impossible = all-moves().grep({ not $ui.can-do($_) });
+is @impossible.join(' '), '', 'every move bound to a key can be done';
 
 # --- the question on the status line
 my $prompt = NX1::UI::Prompt.new(
@@ -97,8 +99,8 @@ my $prompt = NX1::UI::Prompt.new(
     answer   => 'notes',
 );
 $prompt.type('.txt');
-$prompt.move-to-line-start;
+$prompt.go-to-line-start;
 $prompt.erase-after;
-$prompt.move-right;
+$prompt.go-right;
 $prompt.type('X');
 is $prompt.line, 'File: oXtes.txt', 'an answer is typed and edited where the cursor is';

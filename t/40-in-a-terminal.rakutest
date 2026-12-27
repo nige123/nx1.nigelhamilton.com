@@ -75,7 +75,7 @@ my constant CTRL-X     = "\x[18]";     # exit
 my constant CTRL-K     = "\x[0b]";     # cut the line
 my constant RETURN     = "\r";
 my constant DOWN-ARROW = "\e[B";
-my constant ALT-J      = "\ej";        # jump with jmp
+my constant F4         = "\eOS";       # jump with jmp
 
 my $new = $folder.add('new.txt').Str;
 is nx1-in-a-terminal($new, 'hello' ~ RETURN ~ 'world' ~ CTRL-O ~ RETURN ~ CTRL-X), 0, 'nx1 runs in a terminal and leaves cleanly';
@@ -123,7 +123,7 @@ my $jmp    = stand-in-jmp('jmp-works', 'IN-JMP', 0);
 my $jumped = $folder.add('jumped.txt').Str;
 %*ENV<NX1_JMP> = $jmp.Str;
 $ran = start-in-a-terminal($jumped, $welcomed);
-$ran.in.print(ALT-J);
+$ran.in.print(F4);
 $ran.in.flush;
 wait-for("{$jmp}.ran".IO);
 sleep 1;                                                        # nx1 has the terminal back by now
@@ -137,7 +137,7 @@ is $exit, 0, 'and still leaves cleanly';
 $jmp = stand-in-jmp('jmp-fails', 'JMP-SAYS-WHY', 3);
 %*ENV<NX1_JMP> = $jmp.Str;
 $ran = start-in-a-terminal($jumped, $welcomed);
-$ran.in.print(ALT-J);
+$ran.in.print(F4);
 $ran.in.flush;
 wait-for("{$jmp}.ran".IO);
 sleep 1;                                                        # nx1 is waiting for Enter by now

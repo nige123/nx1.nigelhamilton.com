@@ -40,13 +40,13 @@ sub reads-both-ways (Str $key --> Bool) {
 my @lopsided = @counted.grep({ not reads-both-ways($_) });
 is @lopsided.join(' '), '', 'every sentence that counts reads for one and for many';
 
-# every deed a key can do has its words in the help, and every hinted deed has its hint
-my @unexplained = all-deeds().grep({ not has-phrase('deed.' ~ $_) });
-is @unexplained.join(' '), '', 'every deed has its words in the help';
+# every move a key can do has its words in the help, and every hinted move has its hint
+my @unexplained = all-moves().grep({ not has-phrase('move.' ~ $_) });
+is @unexplained.join(' '), '', 'every move has its words in the help';
 my @unhinted = editing-hints().grep({ not has-phrase('hint.' ~ $_) });
-is @unhinted.join(' '), '', 'every hinted deed has its hint';
+is @unhinted.join(' '), '', 'every hinted move has its hint';
 
-# and no sentence is left over from a deed that has gone
-my @deeds   = all-deeds();
-my @orphans = NX1::Words::English::every-key().grep({ .starts-with('deed.') }).grep({ .substr(5) ne any(@deeds) });
-is @orphans.join(' '), '', 'no deed has words and no key';
+# and no sentence is left over from a move that has gone
+my @moves   = all-moves();
+my @orphans = NX1::Words::English::every-key().grep({ .starts-with('move.') }).grep({ .substr(5) ne any(@moves) });
+is @orphans.join(' '), '', 'no move has words and no key';

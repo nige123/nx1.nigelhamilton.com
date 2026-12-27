@@ -8,7 +8,7 @@ use NX1::UI::Layout;
 use NX1::UI::Prompt;
 use NX1::UI::Title;
 use NX1::UI::View;
-use NX1::Version;
+use NX1::Welcome::Texticon;
 use NX1::Words;
 
 #| What is on show, and how it is drawn: the title bar, a window on the
@@ -20,11 +20,15 @@ unit class NX1::UI::Screen;
 # as NX1::Settings::REVERSE as a call when an operator follows it.
 my constant REVERSE       = NX1::Settings::REVERSE;
 my constant PLAIN         = NX1::Settings::PLAIN;
+my constant BLUE          = NX1::Settings::BLUE;
 my constant REMARK-OPENS  = NX1::Settings::REMARK-OPENS;
 my constant REMARK-CLOSES = NX1::Settings::REMARK-CLOSES;
 
 #| the terminal: NX1::Terminal, or a stand-in with the same methods
 has $.terminal;
+
+#| is the interface drawn in nx1's blue? Where colour is not wanted, in reverse
+has Bool $.uses-colour = True;
 
 #| the window on the text; the help is looked at through one of its own
 has NX1::UI::View $.view = NX1::UI::View.new;
@@ -35,6 +39,14 @@ has @.hints;
 has Str $!remark = '';  # what the status line remarks
 has $!prompt;           # the question on the status line, while one is asked
 has $!lit;              # the stretch of text a search found, lit up
+
+# A page shown in place of the text: the help, the file list. It is a text
+# of its own with a title, a window and hints of its own; the text's own
+# window and hints are kept to turn back to.
+has $.page;
+has Str $.page-title = '';
+has $!text-view;
+has @!text-hints;
 
 #| remark on something, on the status line
 method remark (Str $words) {
@@ -72,6 +84,32 @@ method look-through (NX1::UI::View $view) {
     $!view = $view;
 }
 
+#| turn to a page in place of the text: its lines in an editor of their
+#| own, so the keys that move the cursor move through it
+method turn-to (NX1::Editor $page, Str $title, @hints) {
+    $!text-view  = $!view;
+    @!text-hints = @!hints;
+    $!page       = $page;
+    $!page-title = $title;
+    $!view       = NX1::UI::View.new;
+    @!hints      = @hints;
+    $!lit        = Nil;
+}
+
+#| turn back from the page to the text
+method turn-back {
+    $!page  = Nil;
+    $!view  = $!text-view;
+    @!hints = @!text-hints;
+    $!lit   = Nil;
+}
+
+#| what the interface is drawn in: nx1's blue, or reverse where colour is not wanted
+method !interface-colour (--> Str) {
+    return BLUE if $!uses-colour;
+    return REVERSE;
+}
+
 #| draw the whole screen for an editor's text, under a name in the title;
 #| a highlighter, when there is one, colours the text's syntax, and the
 #| rest of a word on offer is shown ahead of the cursor
@@ -89,7 +127,7 @@ method draw (NX1::Editor $editor, Str $name, :$highlighter, Str :$offer = '') {
     my @rows = self!title-bar($name, $editor.has-unsaved-changes, $layout.columns);
     @rows.append(self!text-rows($editor, $layout, $highlighter, self!offer-to-show($offer)));
     @rows.push(self!status-line($layout.columns));
-    @rows.append(hint-rows(@!hints, $layout.columns)) if $layout.hint-rows > 0;
+    @rows.append(hint-rows(@!hints, $layout.columns, keys-drawn-in => self!interface-colour)) if $layout.hint-rows > 0;
 
     my ($row, $column) = self!cursor-on-screen($editor, $layout);
     $!terminal.show(@rows, $row, $column);
@@ -116,13 +154,13 @@ method !text-rows (NX1::Editor $editor, NX1::UI::Layout $layout, $highlighter, S
 
 #| the title bar, in nx1's own words
 method !title-bar (Str $name, Bool $is-changed, Int $columns --> Str) {
-    my $version = NX1::Version::VERSION;
     return title-bar(
-        program      => phrase('title.program', :$version),
+        program      => texticon-in-a-row(),
         name         => $name,
         changed-word => phrase('title.modified'),
         is-changed   => $is-changed,
         columns      => $columns,
+        drawn-in     => self!interface-colour,
     );
 }
 
@@ -133,7 +171,7 @@ method !status-line (Int $columns --> Str) {
 
     my $words  = REMARK-OPENS ~ $!remark ~ REMARK-CLOSES;
     my $indent = max(0, ($columns - $words.chars) div 2);
-    return ' ' x $indent ~ REVERSE ~ $words ~ PLAIN;
+    return ' ' x $indent ~ self!interface-colour ~ $words ~ PLAIN;
 }
 
 #| where the cursor goes: in the answer while a question is asked,

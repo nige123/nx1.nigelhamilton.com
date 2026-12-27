@@ -6,10 +6,10 @@ use NX1::UI::Asker;
 use NX1::UI::Screen;
 use NX1::Words;
 
-#| The deeds on files: opening the document, writing the text out, saving
-#| it, and reading another file in. A deed that a key is bound to is a
+#| The moves on files: opening the document, going to another file,
+#| writing the text out, saving it, and reading another file in. A move that a key is bound to is a
 #| method that takes nothing, named in the keymap.
-unit class NX1::UI::Deeds::Files;
+unit class NX1::UI::Moves::Files;
 
 has NX1::Document   $.document;     # the file being edited
 has NX1::Editor     $.editor;       # the text, and the cursor in it
@@ -29,6 +29,18 @@ method open-document {
     my @lines = $lines.list;
     $!editor.start-on(@lines);
     $!screen.remark(self!words-on-reading(@lines));
+}
+
+#| Go to another file: it becomes the document, and its text the text. A
+#| file that cannot be read is not gone to, and the text stays as it is.
+method go-to (Str $path --> Bool) {
+    my $why-not = reason-not-to-read($path);
+    return self!failed-to-write($why-not) if $why-not ne '';
+
+    $!document.turn-to($path);
+    $!editor.start-on(('',));
+    self.open-document;
+    return True;
 }
 
 #| write the text to a file, asking for its name; True once it is written
@@ -115,7 +127,7 @@ method !write-to (Str $path --> Bool) {
     return True;
 }
 
-#| the text was not written: say why, and the answer is False
+#| it could not be done: say why, and the answer is False
 method !failed-to-write (Str $why --> Bool) {
     $!screen.remark($why);
     return False;
@@ -134,4 +146,14 @@ method !words-on-reading (@lines --> Str) {
 method !forget-the-file (Str $why) {
     $!document.path = '';
     $!screen.remark($why);
+}
+
+#| why a file cannot be read; '' for one that can, and for one not there yet
+sub reason-not-to-read (Str $path --> Str) {
+    my $other = NX1::Document.new(:$path);
+    return '' unless $other.is-on-disk;
+
+    my $lines = try $other.read;
+    return $!.message without $lines;
+    return '';
 }

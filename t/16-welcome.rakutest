@@ -15,28 +15,25 @@ use NX1::Welcome::Once;
 use NX1::Welcome::Player;
 use NX1::Welcome::Texticon;
 
-plan 38;
+plan 39;
 
 my constant TYPING-STARTS = NX1::Settings::WELCOME-TYPING-STARTS;
 my constant STRAPLINE-AT  = NX1::Settings::WELCOME-STRAPLINE-AT;
 my constant KEYS-AT       = NX1::Settings::WELCOME-KEYS-AT;
-my constant STRAPLINE     = "a small text editor with nano's keys";
+my constant STRAPLINE     = "Edit files faster - jmp to the next one";
 my constant FIRST-STEP    = 'Press any key to start';
 my constant PLAIN         = NX1::Settings::PLAIN;
 my constant FIRST-COLOUR  = NX1::Settings::RAINBOW[0];
 my constant LIT           = NX1::Settings::WELCOME-LIT;
-my constant ONE-BEATS     = NX1::Settings::ONE-BEATS;
+my constant BLUE-INK      = NX1::Settings::BLUE-INK;
 
 # --- the texticon
 
 my @letters = texticon-letters();
-is @letters.elems, 2, 'the cursor types two letters of the name';
-is texticon-cursor().elems, texticon-height(), 'and is the 1 itself, as tall as they are';
+is @letters.elems, 3, 'the name is three letters: an n, an x and a 1';
+is texticon-arrow().elems, texticon-height(), 'the arrow before them is as tall as they are';
 is @letters.map({ .elems }).unique.join, texticon-height().Str, 'each letter as many rows high as the others';
-ok texticon-width() > cursor-column-after(2), 'the 1 stands after the last of them';
-ok is-in-the-arrow(1, 0), 'the left half of the x is the arrow that points on';
-nok is-in-the-arrow(1, 4), 'its right half is not';
-nok is-in-the-arrow(0, 0), 'and the n has no arrow';
+ok texticon-width() > letter-columns()[2], 'the 1 comes last';
 
 # --- the frames, without colour so that they read as text
 
@@ -53,8 +50,11 @@ sub shown-at (Int $ms, $welcome = $plain --> Str) {
 }
 
 # a row of each letter typed that nothing else on the screen has: the
-# shoulder of the n, the top of the x
-my constant ROWS-OF-THEIR-OWN = ('████▄', '██▄ ▄██');
+# shoulder of the n, the top of the x, the foot of the 1
+my constant ROWS-OF-THEIR-OWN = ('████▄', '██▄ ▄██', '▄██▄');
+
+# the top of the arrow, as it is at the left edge of the window
+my constant ARROW-TOP = '█▄';
 
 #| how many blocks are on the screen
 sub blocks-at (Int $ms --> Int) {
@@ -69,13 +69,14 @@ sub letters-at (Int $ms --> Int) {
 
 is $plain.frame-at(0).elems, 24, 'a frame is every row of the window';
 is letters-at(0), 0, 'at the start no letter has been typed';
-ok shown-at(0).contains('██'), 'and the cursor waits to type them';
+ok $plain.frame-at(0).first({ .starts-with(ARROW-TOP) }), 'and the arrow sets out from the left edge';
+nok $plain.frame-at(TYPING-STARTS).first({ .starts-with(ARROW-TOP) }), 'it has gone on to its place before the name by the time a letter is typed';
 is letters-at(TYPING-STARTS), 1, 'then the first letter is typed';
-is letters-at(STRAPLINE-AT - 1), 2, 'and both before the strapline begins';
-is blocks-at(KEYS-AT + ONE-BEATS), blocks-at(KEYS-AT + 2 * ONE-BEATS), 'the 1 never goes out, so the name always reads nx1';
+is letters-at(STRAPLINE-AT - 1), 3, 'and all three before the strapline begins: the 1 is a 1';
+is shown-at(KEYS-AT + 300), shown-at(KEYS-AT + 900), 'once it is all there nothing moves: no letter rides up or down';
 
-nok shown-at(STRAPLINE-AT).contains('a small'), 'the strapline starts empty';
-ok shown-at(STRAPLINE-AT + 400).contains('a small'), 'it is typed a character at a time';
+nok shown-at(STRAPLINE-AT).contains('Edit files'), 'the strapline starts empty';
+ok shown-at(STRAPLINE-AT + 400).contains('Edit files'), 'it is typed a character at a time';
 nok shown-at(STRAPLINE-AT + 400).contains(STRAPLINE), 'and is not all there at once';
 ok shown-at(KEYS-AT).contains(STRAPLINE), 'it is whole by the time the keys are shown';
 
@@ -84,14 +85,17 @@ ok shown-at(KEYS-AT).contains(FIRST-STEP), 'then the first step is shown';
 ok shown-at(KEYS-AT).contains('^X' ~ PLAIN ~ ' Exit'), 'with the key that leaves';
 ok shown-at(KEYS-AT).contains('^G' ~ PLAIN ~ ' Help'), 'and the key that helps';
 
-isnt shown-at(KEYS-AT + 300), shown-at(KEYS-AT + 900), 'the name rides a wave';
 
 # --- colour
 
 my $coloured = welcome-in();
 nok shown-at(2000).contains(FIRST-COLOUR), 'where colour is not wanted the name is plain';
 ok shown-at(2000, $coloured).contains(FIRST-COLOUR), 'and where it is, colours run through it';
-ok shown-at(2000, $coloured).contains(LIT), 'and the arrow and the 1 are lit';
+ok shown-at(2000, $coloured).contains(LIT), 'and the arrow is lit';
+isnt shown-at(2000, $coloured), shown-at(2600, $coloured), 'the colours run through the name while the welcome is typed';
+ok shown-at(KEYS-AT, $coloured).contains(BLUE-INK), 'the welcome finishes with the name in blue';
+nok shown-at(KEYS-AT, $coloured).contains(FIRST-COLOUR), 'solid blue: no other colour runs through it';
+is shown-at(KEYS-AT + 300, $coloured), shown-at(KEYS-AT + 900, $coloured), 'and it is still from then on';
 
 # --- less motion
 

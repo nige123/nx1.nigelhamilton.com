@@ -6,14 +6,14 @@ use NX1::Text::Place;
 use NX1::UI::Screen;
 use NX1::Words;
 
-#| The deed that completes: Tab finishes the word being typed with a word
+#| The move that completes: Tab finishes the word being typed with a word
 #| from the text around it, and Tab again swaps that for the next one.
 #| After the last comes the word as it was typed, and then round again.
 #| Where there is nothing to complete, Tab is a tab.
 #|
 #| While a word is being typed, the first completion is on offer: the
 #| screen shows the rest of it ahead of the cursor.
-unit class NX1::UI::Deeds::Completing;
+unit class NX1::UI::Moves::Completing;
 
 my constant Place = NX1::Text::Place;
 
@@ -23,7 +23,7 @@ has NX1::UI::Screen $.screen;       # where remarks are made
 has @!words;                        # the completions being gone through, then the word as typed
 has Int $!chosen = 0;               # which of them is in the text
 has $!starts-at;                    # the place the word starts at
-has Str $!standing = '';            # the word as this deed last left it in the text
+has Str $!standing = '';            # the word as this move last left it in the text
 
 #| finish the word being typed, or swap the last completion for the next one
 method complete {
@@ -61,7 +61,7 @@ method !choose (Int $which) {
     $!screen.remark(self!words-about($word));
 }
 
-#| Is the word this deed last put in still standing, with the cursor
+#| Is the word this move last put in still standing, with the cursor
 #| straight after it? Then Tab goes on to the next one.
 method !has-just-completed (--> Bool) {
     return False unless @!words.elems;

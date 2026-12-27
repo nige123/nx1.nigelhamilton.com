@@ -6,7 +6,7 @@ use lib 'lib';
 use Test;
 use NX1::Terminal::Decoder;
 
-plan 34;
+plan 37;
 
 #| the keys in some bytes, as words: a fresh decoder each time
 sub keys-in (*@bytes) {
@@ -21,7 +21,8 @@ is keys-in(bytes('hello')),    'text(hello)', 'letters that arrive together are 
 is keys-in(bytes('café 中')),  'text(café 中)', 'whatever the letters';
 is keys-in(0x18),              'ctrl-x',      'a control byte is Ctrl and its letter';
 is keys-in(0x0d),              'enter',       'a carriage return is Enter';
-is keys-in(0x0a),              'enter',       'and so is a line feed, as a paste may send';
+is keys-in(0x0a),              'ctrl-j',      'a line feed that arrives alone is Ctrl-J, pressed';
+is keys-in(bytes("a\nb")),     'text(a) enter text(b)', 'and one among pasted text is Enter';
 is keys-in(0x09),              'tab',         'Tab';
 is keys-in(0x7f),              'backspace',   'Backspace';
 is keys-in(0x08),              'backspace',   'which some terminals send as Ctrl-H';
@@ -35,6 +36,8 @@ is keys-in(bytes("\e[3~")),    'delete',      'Delete';
 is keys-in(bytes("\e[5~")),    'page-up',     'Page Up';
 is keys-in(bytes("\e[H")),     'home',        'Home';
 is keys-in(bytes("\e[1;5C")),  'ctrl-right',  'Ctrl held with an arrow';
+is keys-in(bytes("\e[1;2B")),  'shift-down',  'Shift held with the down arrow';
+is keys-in(bytes("\e[1;2A")),  'shift-up',    'and with the up arrow';
 is keys-in(bytes("\e[1;2D")),  'shift-left',  'Shift held with an arrow';
 is keys-in(bytes("\e[3;5~")),  'ctrl-delete', 'Ctrl held with Delete';
 is keys-in(bytes("\e[15~")),   'f5',          'a function key';

@@ -1,10 +1,14 @@
 #!/usr/bin/env raku
 # Copyright Nige Ltd. Author: Nigel Hamilton.
 
-# nx1 - a small text editor for the terminal, with nano's keys.
+# nx1 - Edit files faster - jmp to the next one.
+# A small text editor for the terminal.
 # `nx1 help` shows the command line; Ctrl-G inside nx1 shows every key.
 # Apache Licence 2.0.
 
+# From a checkout, the modules are in the lib folder beside this one; an
+# installed nx1 finds them where zef put them.
+use lib ($*PROGRAM.parent.parent ~ '/lib').Str;
 use NX1::CLI;
 
 run-nx1(@*ARGS);

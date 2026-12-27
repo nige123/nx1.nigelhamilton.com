@@ -12,7 +12,7 @@ use NX1::Words;
 #| The window on the text: which line is at the top, and what each row
 #| shows. It follows the cursor, moving no further than it must. A line too
 #| long for the screen is shown a stretch at a time, and only the cursor's
-#| line slides sideways: the others stay put, as they do in nano. Sections
+#| line slides sideways: the others stay put. Sections
 #| that are folded away take no rows: the line that opens one says how
 #| many lines it hides.
 unit class NX1::UI::View;
@@ -26,6 +26,7 @@ my constant REVERSE          = NX1::Settings::REVERSE;
 my constant PLAIN            = NX1::Settings::PLAIN;
 my constant OFFERED          = NX1::Settings::OFFERED;
 my constant FOLD-GAP         = NX1::Settings::FOLD-GAP;
+my constant BLANK-WHEN-LIT   = NX1::Settings::BLANK-WHEN-LIT;
 
 has Int $.top  = 0;     # the first line on show
 has Int $.left = 0;     # the first screen column on show of the cursor's line
@@ -73,6 +74,7 @@ method !row-of (NX1::Text::Buffer $buffer, Int $line, NX1::Text::Place $cursor, 
     my $offered = $line == $cursor.line ?? $offer !! '';
     my $shown   = with-offer($buffer.line($line), $cursor.column, $offered);
     my $text    = $shown ~ self!fold-mark-for($line);
+    $text       = BLANK-WHEN-LIT if is-blank-and-lit($text, $lit, $line);
     my $first   = $line == $cursor.line ?? $!left !! 0;
     my $last    = $first + $columns;
     my $carries-on-left  = $first > 0;
@@ -151,6 +153,14 @@ sub left-that-shows (Int $column, Int $columns --> Int) {
 sub mark (Str $mark, Bool $is-needed --> Str) {
     return '' unless $is-needed;
     return REVERSE ~ $mark ~ PLAIN;
+}
+
+#| is this a blank line that the lit stretch runs through, line break and all?
+sub is-blank-and-lit (Str $text, $lit, Int $line --> Bool) {
+    return False if $text ne '';
+    return False without $lit;
+    return False unless $lit.touches($line);
+    return $lit.runs-past($line);
 }
 
 #| the screen columns of a line that are lit, as a pair; none when the lit

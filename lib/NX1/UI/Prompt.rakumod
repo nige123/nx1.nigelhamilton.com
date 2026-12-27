@@ -40,7 +40,7 @@ method erase-after {
     $!answer = $!answer.substr(0, $!column) ~ $!answer.substr($!column + 1);
 }
 
-method move-left          { $!column-- if $!column > 0 }
-method move-right         { $!column++ if $!column < $!answer.chars }
-method move-to-line-start { $!column = 0 }
-method move-to-line-end   { $!column = $!answer.chars }
+method go-left          { $!column-- if $!column > 0 }
+method go-right         { $!column++ if $!column < $!answer.chars }
+method go-to-line-start { $!column = 0 }
+method go-to-line-end   { $!column = $!answer.chars }

@@ -14,21 +14,21 @@ my constant REVERSE        = NX1::Settings::REVERSE;
 my constant PLAIN          = NX1::Settings::PLAIN;
 
 #| the two rows of hints, for a screen so many columns wide
-sub hint-rows (@hints, Int $columns) is export {
+sub hint-rows (@hints, Int $columns, Str :$keys-drawn-in = REVERSE) is export {
     my $pairs-of-hints = (@hints.elems + 1) div 2;
     my $shown          = max(1, min($pairs-of-hints, $columns div NARROWEST-HINT));
     my $width          = $columns div $shown;
 
     return (0, 1).map(-> $row {
-        (^$shown).map(-> $column { hint-cell(@hints[$column * 2 + $row], $width) }).join
+        (^$shown).map(-> $column { hint-cell(@hints[$column * 2 + $row], $width, $keys-drawn-in) }).join
     }).List;
 }
 
 #| one hint, cut or filled out to its width; a gap where there is no hint
-sub hint-cell ($hint, Int $width --> Str) {
+sub hint-cell ($hint, Int $width, Str $key-drawn-in --> Str) {
     return ' ' x $width without $hint;
 
     my $label = $hint.key.substr(0, $width);
     my $words = (' ' ~ $hint.value ~ ' ' x $width).substr(0, $width - $label.chars);
-    return REVERSE ~ $label ~ PLAIN ~ $words;
+    return $key-drawn-in ~ $label ~ PLAIN ~ $words;
 }

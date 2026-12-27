@@ -8,7 +8,7 @@ use NX1::Editor;
 use NX1::Text::Buffer;
 use NX1::Text::Place;
 
-plan 52;
+plan 63;
 
 my constant Place = NX1::Text::Place;
 
@@ -29,74 +29,74 @@ is text-of($editor), 'hello|world', 'Enter starts a new line';
 
 $editor.erase-before;
 is text-of($editor), 'hello|worl', 'Backspace rubs out the character before the cursor';
-$editor.move-to-line-start;
+$editor.go-to-line-start;
 $editor.erase-before;
 is text-of($editor), 'helloworl', 'at a line start it joins the line to the one above';
 is $editor.cursor.Str, '1:6', 'and the cursor sits at the join';
 $editor.erase-after;
 is text-of($editor), 'helloorl', 'Delete rubs out the character under the cursor';
 
-$editor.move-to-start;
+$editor.go-to-start;
 $editor.erase-before;
 is text-of($editor), 'helloorl', 'Backspace at the very start does nothing';
-$editor.move-to-end;
+$editor.go-to-end;
 $editor.erase-after;
 is text-of($editor), 'helloorl', 'Delete at the very end does nothing';
 
 # --- moving
 $editor = editor-of('a long first line', 'x', 'another long line');
 $editor.go-to(Place.at(0, 12));
-$editor.move-down;
+$editor.go-down;
 is $editor.cursor.Str, '2:2', 'moving down onto a short line stops at its end';
-$editor.move-down;
+$editor.go-down;
 is $editor.cursor.Str, '3:13', 'and comes back out to the column it began at';
-$editor.move-up;
-$editor.move-up;
+$editor.go-up;
+$editor.go-up;
 is $editor.cursor.Str, '1:13', 'the same going up';
 
-$editor.move-to-line-end;
-$editor.move-right;
+$editor.go-to-line-end;
+$editor.go-right;
 is $editor.cursor.Str, '2:1', 'right at a line end crosses to the next line';
-$editor.move-left;
+$editor.go-left;
 is $editor.cursor.Str, '1:18', 'left at a line start crosses to the one above';
 
-$editor.move-to-start;
-$editor.move-left;
+$editor.go-to-start;
+$editor.go-left;
 is $editor.cursor.Str, '1:1', 'left at the very start stays put';
-$editor.move-to-end;
+$editor.go-to-end;
 is $editor.cursor.Str, '3:18', 'the end is the end of the last line';
-$editor.move-right;
+$editor.go-right;
 is $editor.cursor.Str, '3:18', 'right at the very end stays put';
 
 $editor.page-rows = 2;
-$editor.move-page-up;
+$editor.go-page-up;
 is $editor.cursor.line, 0, 'a page up moves by the rows the screen says';
-$editor.move-page-down;
-$editor.move-page-down;
+$editor.go-page-down;
+$editor.go-page-down;
 is $editor.cursor.line, 2, 'a page down stops at the last line';
 
 # --- a tab keeps the column up and down
 $editor = editor-of("\tfar", 'abcdefgh');
 $editor.go-to(Place.at(0, 2));          # after the tab and one letter: screen column 5
-$editor.move-down;
+$editor.go-down;
 is $editor.cursor.Str, '2:6', 'up and down keep to the screen column, not the character count';
 
 # --- words
 $editor = editor-of('one two  three', 'four');
-$editor.move-word-right;
+$editor.go-word-right;
 is $editor.cursor.Str, '1:5', 'on a word';
-$editor.move-word-right;
+$editor.go-word-right;
 is $editor.cursor.Str, '1:10', 'and another, over two spaces';
-$editor.move-word-right;
+$editor.go-word-right;
 is $editor.cursor.Str, '1:15', 'the last word of a line goes to the line end';
-$editor.move-word-right;
+$editor.go-word-right;
 is $editor.cursor.Str, '2:1', 'and then to the next line';
-$editor.move-word-left;
+$editor.go-word-left;
 is $editor.cursor.Str, '1:15', 'back a word from a line start crosses to the line above';
-$editor.move-word-left;
+$editor.go-word-left;
 is $editor.cursor.Str, '1:10', 'back to the start of a word';
 $editor.go-to(Place.at(0, 12));
-$editor.move-word-left;
+$editor.go-word-left;
 is $editor.cursor.Str, '1:10', 'from inside a word, back to its start';
 
 # --- cutting, copying, pasting
@@ -106,11 +106,11 @@ is text-of($editor), 'two|three|four', 'a cut takes the whole line';
 is $editor.cut-text, "one\n", 'with its line break';
 $editor.cut-line;
 is $editor.cut-text, "one\ntwo\n", 'a second cut straight after adds to the first';
-$editor.move-down;
+$editor.go-down;
 $editor.paste;
 is text-of($editor), 'three|one|two|four', 'paste puts both back where the cursor is';
 
-$editor.move-to-start;
+$editor.go-to-start;
 $editor.cut-line;
 is $editor.cut-text, "three\n", 'a cut after moving starts afresh';
 
@@ -131,7 +131,7 @@ is $editor.take-remark, 'remark.nothing-to-cut', 'so is cutting an empty last li
 
 # --- undo and redo
 $editor = editor-of('start');
-$editor.move-to-line-end;
+$editor.go-to-line-end;
 $editor.type(' a');
 $editor.type('b');
 $editor.type('c');
@@ -148,7 +148,7 @@ is $editor.take-remark, 'remark.nothing-to-undo', 'undo with nothing left is rem
 
 $editor = editor-of('one', 'two', 'three');
 $editor.cut-line;
-$editor.move-down;
+$editor.go-down;
 $editor.break-line;
 $editor.type('x');
 $editor.undo;
@@ -169,3 +169,26 @@ $editor.type('b');
 ok $editor.has-unsaved-changes, 'typing after a save is a change';
 $editor.undo;
 nok $editor.has-unsaved-changes, 'and undoing it comes back to exactly what was saved';
+
+# --- selecting whole lines
+$editor = editor-of('one', 'two', 'three', 'four');
+nok $editor.has-selection, 'nothing is selected to start with';
+$editor.go-down;
+$editor.select-down;
+is $editor.selected-line-count, 1, 'the first press selects the cursor\'s line';
+is $editor.cursor.Str, '2:1', 'and leaves the cursor where it was';
+$editor.select-down;
+is $editor.selected-line-count, 2, 'the next takes in the line below';
+$editor.select-up;
+is $editor.selected-line-count, 1, 'and selecting the other way gives it back';
+$editor.select-down;
+$editor.copy-line;
+is $editor.cut-text, "two\nthree\n", 'copying takes the lines selected, line breaks and all';
+is text-of($editor), 'one|two|three|four', 'and leaves the text as it was';
+$editor.cut-line;
+is text-of($editor), 'one|four', 'cutting takes them out';
+is $editor.cursor.Str, '2:1', 'and leaves the cursor where they were';
+$editor.undo;
+is text-of($editor), 'one|two|three|four', 'in one change that undo takes back';
+$editor.stop-selecting;
+nok $editor.has-selection, 'a selection can be let go';

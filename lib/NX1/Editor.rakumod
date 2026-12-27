@@ -6,6 +6,7 @@ use NX1::Text::Change;
 use NX1::Text::Columns;
 use NX1::Text::History;
 use NX1::Text::Place;
+use NX1::Text::Span;
 
 #| One sitting at a text: the text, the cursor in it, what has been cut, and
 #| every change so far. Each thing a key can do to the text is a method here
@@ -42,6 +43,10 @@ has Str $!remark = '';
 # line, how many lines there were and how many there are now.
 has @!line-changes;
 
+# The line a selection of whole lines started on, and no line when nothing
+# is selected. The selection runs from that line to the cursor's.
+has $!selected-from;
+
 #| start on a text just read from a file: the cursor at its start, with
 #| nothing to undo and nothing unsaved
 method start-on (@lines) {
@@ -53,41 +58,41 @@ method start-on (@lines) {
 
 # ------------------------------------------------------------------ moving
 
-method move-left          { self!move-to($!buffer.place-before($!cursor)) }
-method move-right         { self!move-to($!buffer.place-after($!cursor)) }
-method move-up            { self!move-by-lines(-1) }
-method move-down          { self!move-by-lines(1) }
-method move-page-up       { self!move-by-lines(-$!page-rows) }
-method move-page-down     { self!move-by-lines($!page-rows) }
-method move-to-line-start { self!move-to(Place.at($!cursor.line, 0)) }
-method move-to-line-end   { self!move-to($!buffer.end-of-line($!cursor.line)) }
-method move-to-start      { self!move-to($!buffer.start) }
-method move-to-end        { self!move-to($!buffer.end) }
+method go-left          { self!put-cursor-at($!buffer.place-before($!cursor)) }
+method go-right         { self!put-cursor-at($!buffer.place-after($!cursor)) }
+method go-up            { self!go-by-lines(-1) }
+method go-down          { self!go-by-lines(1) }
+method go-page-up       { self!go-by-lines(-$!page-rows) }
+method go-page-down     { self!go-by-lines($!page-rows) }
+method go-to-line-start { self!put-cursor-at(Place.at($!cursor.line, 0)) }
+method go-to-line-end   { self!put-cursor-at($!buffer.end-of-line($!cursor.line)) }
+method go-to-start      { self!put-cursor-at($!buffer.start) }
+method go-to-end        { self!put-cursor-at($!buffer.end) }
 
 #| on to the start of the next word, which may be on the line below
-method move-word-right {
+method go-word-right {
     my $line = $!buffer.line($!cursor.line);
     my $rest = $line.substr($!cursor.column);
-    return self.move-right if $rest eq '';                  # at the line's end: cross to the next
+    return self.go-right if $rest eq '';                  # at the line's end: cross to the next
 
     my $to-next-word = $rest ~~ /^ \w* \W+ <?before \w> /;
-    return self.move-to-line-end unless $to-next-word;
-    self!move-to(Place.at($!cursor.line, $!cursor.column + $to-next-word.chars));
+    return self.go-to-line-end unless $to-next-word;
+    self!put-cursor-at(Place.at($!cursor.line, $!cursor.column + $to-next-word.chars));
 }
 
 #| back to the start of this word, or of the one before
-method move-word-left {
+method go-word-left {
     my $before = $!buffer.line($!cursor.line).substr(0, $!cursor.column);
-    return self.move-left if $before eq '';                 # at the line's start: cross to the one above
+    return self.go-left if $before eq '';                 # at the line's start: cross to the one above
 
     my $last-word = $before ~~ / \w+ \W* $ /;
-    return self.move-to-line-start unless $last-word;
-    self!move-to(Place.at($!cursor.line, $last-word.from));
+    return self.go-to-line-start unless $last-word;
+    self!put-cursor-at(Place.at($!cursor.line, $last-word.from));
 }
 
 #| go to a place, or as near to it as the text reaches
 method go-to (Place $place) {
-    self!move-to($!buffer.nearest-to($place.line, $place.column));
+    self!put-cursor-at($!buffer.nearest-to($place.line, $place.column));
 }
 
 # ---------------------------------------------------------------- changing
@@ -135,11 +140,56 @@ method replace (Place $at, Int $characters, Str $with) {
     });
 }
 
+# ----------------------------------------------------------------- selecting
+
+#| Select whole lines. The first press selects the cursor's line; each
+#| press after it takes in the line below, or gives one back.
+method select-down { self!select-towards(1) }
+
+#| ... and the line above
+method select-up { self!select-towards(-1) }
+
+method !select-towards (Int $step) {
+    return self!start-selecting without $!selected-from;
+    self!go-by-lines($step);
+}
+
+method !start-selecting {
+    $!selected-from = $!cursor.line;
+}
+
+#| let the selection go
+method stop-selecting {
+    $!selected-from = Int;
+}
+
+method has-selection (--> Bool) {
+    return $!selected-from.defined;
+}
+
+#| how many lines are selected
+method selected-line-count (--> Int) {
+    return 0 without $!selected-from;
+    return abs($!cursor.line - $!selected-from) + 1;
+}
+
+#| the lines selected, as a stretch of the text with their line breaks
+method selection {
+    my $first = min($!selected-from, $!cursor.line);
+    my $last  = max($!selected-from, $!cursor.line);
+    return NX1::Text::Span.new(
+        from => Place.at($first, 0),
+        to   => self!end-of-whole-line($last),
+    );
+}
+
 # ------------------------------------------------------- cutting and pasting
 
 #| Cut the cursor's line, line break and all. One cut straight after
 #| another adds to what was cut, so several lines can be moved together.
 method cut-line {
+    return self!cut-the-selection if self.has-selection;
+
     my $from = Place.at($!cursor.line, 0);
     my $to   = self!end-of-whole-line($!cursor.line);
     return self!remark-on('remark.nothing-to-cut') if $from.is-at($to);
@@ -154,14 +204,38 @@ method cut-line {
 #| Copy the cursor's line and step on to the next, so that copying again
 #| adds the line below.
 method copy-line {
+    return self!copy-the-selection if self.has-selection;
+
     my $from = Place.at($!cursor.line, 0);
     my $to   = self!end-of-whole-line($!cursor.line);
     return self!remark-on('remark.nothing-to-copy') if $from.is-at($to);
 
     my $earlier-copies = $!run eq 'copying' ?? $!cut-text !! '';
     $!cut-text = $earlier-copies ~ $!buffer.text-between($from, $to);
-    self!move-to($to);
+    self!put-cursor-at($to);
     $!run = 'copying';
+}
+
+#| cut the lines selected: they are what paste then puts back
+method !cut-the-selection {
+    my $selection = self.selection;
+    return self!remark-on('remark.nothing-to-cut') if $selection.from.is-at($selection.to);
+
+    self!change($selection.from.line, $selection.to.line, '', {
+        $!cut-text = $!buffer.remove($selection.from, $selection.to);
+        $!cursor   = $selection.from;
+    });
+    self!remark-on('remark.cut-selection');
+}
+
+#| copy the lines selected, and leave the cursor where it is
+method !copy-the-selection {
+    my $selection = self.selection;
+    return self!remark-on('remark.nothing-to-copy') if $selection.from.is-at($selection.to);
+
+    $!cut-text = $!buffer.text-between($selection.from, $selection.to);
+    $!run      = '';
+    self!remark-on('remark.copied-selection');
 }
 
 #| put what was cut or copied back in at the cursor
@@ -179,7 +253,7 @@ method undo {
 
     $change.take-back-in($!buffer);
     self!note-lines-changed($change.line, $change.after.elems, $change.before.elems);
-    self!move-to($change.cursor-before);
+    self!put-cursor-at($change.cursor-before);
     self!remark-on('remark.undid');
 }
 
@@ -190,7 +264,7 @@ method redo {
 
     $change.make-again-in($!buffer);
     self!note-lines-changed($change.line, $change.before.elems, $change.after.elems);
-    self!move-to($change.cursor-after);
+    self!put-cursor-at($change.cursor-after);
     self!remark-on('remark.redid');
 }
 
@@ -238,18 +312,18 @@ method take-remark (--> Str) {
 
 #| every move of the cursor ends here: a move ends a run of typing or
 #| cutting, and forgets the column that up and down were aiming for
-method !move-to (Place $place) {
+method !put-cursor-at (Place $place) {
     $!cursor      = $place;
     $!goal-column = Nil;
     $!run         = '';
 }
 
 #| up or down so many lines, keeping to the screen column the move began at
-method !move-by-lines (Int $lines) {
+method !go-by-lines (Int $lines) {
     my $goal = $!goal-column // screen-column($!buffer.line($!cursor.line), $!cursor.column);
     my $line = min(max($!cursor.line + $lines, 0), $!buffer.line-count - 1);
 
-    self!move-to(Place.at($line, text-column($!buffer.line($line), $goal)));
+    self!put-cursor-at(Place.at($line, text-column($!buffer.line($line), $goal)));
     $!goal-column = $goal;
 }
 
