@@ -271,7 +271,8 @@ sub file (Str $name, $text?) {
 
     my ($ui, $terminal) = edit-with((|press('ctrl-t', 'resize', 'ctrl-x', 'ctrl-x'),), :$path, uses-colour => False);
     my @list = $terminal.screen-before(1);
-    ok @list[0].contains($home.Str), '^T shows the file list, with the folder in the title';
+    # a long path keeps its end in the title, so it is the folder's own name that is looked for
+    ok @list[0].contains($home.basename), '^T shows the file list, with the folder in the title';
     is @list[1 .. 4].join(' '), '../ deep/ alpha.txt beta.txt', 'the way up, then folders, then files';
     ok @list[22].starts-with('Enter Open'), 'with hints of its own';
     is $ui.document.path, $path, 'closing the list leaves the text where it was';
