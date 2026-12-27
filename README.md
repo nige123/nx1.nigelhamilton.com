@@ -42,16 +42,35 @@ raku -Ilib bin/nx1 notes.txt
 ## Standalone binary
 
 `nx1` builds into one native file with Raku++ (`rakupp`), so a machine needs
-neither Rakudo nor zef:
+neither Rakudo nor zef. Each
+[release](https://github.com/nige123/nx1.nigelhamilton.com/releases) has
+one for Linux and one for macOS, with a checksum beside it:
+
+```bash
+curl -L -o nx1 https://github.com/nige123/nx1.nigelhamilton.com/releases/latest/download/nx1-linux-x86_64
+chmod +x nx1
+./nx1 notes.txt
+```
+
+| File | Runs on | Needs |
+|---|---|---|
+| `nx1-linux-x86_64` | Linux x86_64 with glibc 2.38 or newer: Ubuntu 24.04, Debian 13, Fedora 41 | libc and libm |
+| `nx1-macos-universal` | macOS 11 or newer, Apple silicon and Intel in one file | libSystem and libc++ |
+
+The Linux file does not run on Ubuntu 22.04 or Debian 12, whose glibc is
+older.
+
+To build it yourself:
 
 ```bash
 rakupp/build.sh            # compiles build/nx1
 build/nx1 notes.txt
 ```
 
-The Linux file links only libc and libm. Raku++ does not cross-compile:
-build on each operating system you ship for. Proven with Raku++ 5.12.0 on
-Linux x86_64.
+Raku++ does not cross-compile, so each system builds its own file, in
+`.github/workflows/binaries.yml`. A file is kept only once it has run
+alone, away from Raku++ and the source, and passed the whole suite. Built
+with Raku++ 5.12.0.
 
 ## Use
 
@@ -247,8 +266,10 @@ Markdown by its headings, line numbers, soft wrapping of long lines, a config fi
   (xterm and everything like it)
 - `stty` on the `PATH`, as every Linux and macOS has
 
-nx1 is developed and tested on Linux. On macOS the code path is the same
-and it has not yet been run there.
+nx1 is developed on Linux. On macOS the suite passes, under Raku++ and
+against the compiled file, with a stand-in terminal; nx1 has not yet been
+driven there in a real terminal, because the test that does so needs the
+util-linux `script` command.
 
 ## Developing
 
