@@ -1,0 +1,32 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+# Every file starts with its copyright notice: on its first line, or on its
+# second when the first is a `#!` line.  Markdown carries it as a comment.
+use v6;
+use lib 'lib';
+use lib 't/lib';
+
+use Test;
+use NX1Test;
+
+my $repo   = $*PROGRAM.parent.parent;           # this file lives in t/
+my $notice = 'Copyright Nige Ltd. Author: Nigel Hamilton.';
+
+#| the line that should carry the notice: the first, or the one after a `#!`
+sub notice-line (Str $path) {
+    my @lines = $repo.add($path).lines;
+    return '' unless @lines.elems;
+    return @lines[0] unless @lines[0].starts-with('#!');
+    return @lines[1] // '';
+}
+
+my @files = <README.md CHANGES.md SOURCE-MAP.md>;
+@files.append(<lib bin rakupp t>.map({ |files-under($repo.add($_)) }).map({ .relative($repo) }).sort);
+
+plan @files.elems + 1;
+
+for @files -> $path {
+    ok notice-line($path).contains($notice), "$path starts with the copyright notice";
+}
+
+ok @files.elems > 40, 'and there are files to check';

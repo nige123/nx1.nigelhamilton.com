@@ -1,0 +1,62 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+#| A row of the text area: its highlights in colour, what a search found
+#| lit up over them, and only the part of each that is on show.
+
+use v6;
+use lib 'lib';
+
+use Test;
+use NX1::Settings;
+use NX1::Syntax::Highlight;
+use NX1::UI::Row;
+
+plan 9;
+
+my constant KEYWORD = NX1::Settings::HIGHLIGHT-COLOURS<keyword>;
+my constant STRING  = NX1::Settings::HIGHLIGHT-COLOURS<string>;
+my constant LIT     = NX1::Settings::REVERSE;
+my constant PLAIN   = NX1::Settings::PLAIN;
+
+#| a highlight of a kind, from a column to another
+sub highlight (Int $from, Int $to, Str $kind) {
+    return NX1::Syntax::Highlight.new(:$from, :$to, :$kind);
+}
+
+#| a row of some text, all of it on show
+sub row-of (Str $text) {
+    return NX1::UI::Row.new(:$text, :first(0), :last(80));
+}
+
+#| a row of `my $x = 'abc';` between two screen columns, with its keyword
+#| and its string highlighted
+sub row-between (Int $first, Int $last) {
+    my $row = NX1::UI::Row.new(:text(q{my $x = 'abc';}), :$first, :$last);
+    $row.colour((highlight(0, 2, 'keyword'), highlight(8, 13, 'string')));
+    return $row;
+}
+
+is row-of('plain').drawn, 'plain', 'a row with nothing to highlight is the text';
+is row-between(0, 80).drawn, KEYWORD ~ 'my' ~ PLAIN ~ ' $x = ' ~ STRING ~ q{'abc'} ~ PLAIN ~ ';', 'each highlight is drawn in the colour of its kind';
+is row-between(1, 10).drawn, KEYWORD ~ 'y' ~ PLAIN ~ ' $x = ' ~ STRING ~ q{'a} ~ PLAIN, 'only the part of a highlight that is on show is drawn';
+is row-between(3, 8).drawn, '$x = ', 'and none of one that is out of view';
+
+my $unknown = row-of('word');
+$unknown.colour((highlight(0, 4, 'no-such-kind'),));
+is $unknown.drawn, 'word', 'a kind with no colour is drawn plain';
+
+my $lit = row-between(0, 80);
+$lit.light-up(3, 5);
+is $lit.drawn, KEYWORD ~ 'my' ~ PLAIN ~ ' ' ~ LIT ~ '$x' ~ PLAIN ~ ' = ' ~ STRING ~ q{'abc'} ~ PLAIN ~ ';', 'a lit stretch is lit between the colours';
+
+my $over = row-between(0, 80);
+$over.light-up(9, 11);
+is $over.drawn, KEYWORD ~ 'my' ~ PLAIN ~ ' $x = ' ~ STRING ~ q{'} ~ PLAIN ~ LIT ~ 'ab' ~ PLAIN ~ STRING ~ q{c'} ~ PLAIN ~ ';', 'lit inside a colour, the colour carries on each side';
+
+my $across = row-between(0, 80);
+$across.light-up(1, 10);
+is $across.drawn, KEYWORD ~ 'm' ~ PLAIN ~ LIT ~ q{y $x = 'a} ~ PLAIN ~ STRING ~ q{bc'} ~ PLAIN ~ ';', 'lit across two colours, it covers what it crosses';
+
+my $tabbed = row-of("\tmy");
+$tabbed.colour((highlight(1, 3, 'keyword'),));
+is $tabbed.drawn, (' ' x NX1::Settings::TAB-WIDTH) ~ KEYWORD ~ 'my' ~ PLAIN, 'a highlight after a tab is drawn at its screen column';

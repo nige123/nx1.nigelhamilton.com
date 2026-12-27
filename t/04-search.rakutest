@@ -1,0 +1,26 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+use v6;
+use lib 'lib';
+
+use Test;
+use NX1::Text::Buffer;
+use NX1::Text::Place;
+use NX1::Text::Search;
+
+plan 8;
+
+my constant Place = NX1::Text::Place;
+
+my @lines  = 'The cat sat', 'on the mat', '', 'a CAT again';
+my $buffer = NX1::Text::Buffer.new(:@lines);
+
+is find-from($buffer, 'cat', $buffer.start).Str, '1:5', 'the first match from the start';
+is find-from($buffer, 'cat', Place.at(0, 5)).Str, '4:3', 'capitals are not told apart';
+nok find-from($buffer, 'dog', $buffer.start).defined, 'no match is no place';
+nok find-from($buffer, 'cat', Place.at(3, 3)).defined, 'reading on stops at the end of the text';
+
+is every-match($buffer, 'cat').map({ .Str }).join(' '), '1:5 4:3', 'every match, from the top of the text to its foot';
+is every-match($buffer, 'dog').elems, 0, 'none when there is none';
+is every-match($buffer, '').elems, 0, 'and nothing is nowhere';
+is every-match(NX1::Text::Buffer.new(lines => ('aaa',)), 'aa').map({ .Str }).join(' '), '1:1 1:2', 'matches that overlap are each a match';

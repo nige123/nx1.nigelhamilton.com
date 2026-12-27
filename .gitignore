@@ -1,0 +1,6 @@
+lib/.precomp
+.precomp/
+build/
+dist/
+*.swp
+*.save

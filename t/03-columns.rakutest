@@ -1,0 +1,39 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+use v6;
+use lib 'lib';
+
+use Test;
+use NX1::Text::Columns;
+
+plan 24;
+
+ok  is-plain('just some words'), 'ordinary words are plain';
+nok is-plain("a\tb"),            'a tab is not';
+nok is-plain('café'),            'nor is an accent';
+
+is width-of('a', 0),  1, 'a letter is one column';
+is width-of("\t", 0), 4, 'a tab runs to the next stop';
+is width-of("\t", 3), 1, 'however near that is';
+is width-of('中', 0), 2, 'a Chinese character is two columns';
+is width-of("\x[1]", 0), 2, 'a control character is drawn as two';
+
+is drawn('a', 0),      'a',    'a letter is drawn as itself';
+is drawn("\t", 2),     '  ',   'a tab is drawn as spaces';
+is drawn("\x[1]", 0),  '^A',   'a control character is drawn as ^ and a letter';
+is drawn("\x[7f]", 0), '^?',   'delete is ^?';
+is drawn("\x[feff]", 0), '·',  'a byte order mark has no shape, so a dot stands for it';
+
+is screen-column('abc', 2),       2, 'in a plain line the column is the screen column';
+is screen-column("\tabc", 1),     4, 'a tab pushes what follows out to the stop';
+is screen-column("a\tb", 2),      4, 'from wherever it starts';
+is screen-column('中文x', 2),     4, 'wide characters push twice as far';
+is screen-width("a\tb"),          5, 'a line is as wide as its last column';
+
+is text-column("\tabc", 4), 1, 'a screen column goes back to its character';
+is text-column("\tabc", 2), 0, 'the middle of a tab belongs to the tab';
+is text-column('abc', 99),  3, 'past the end of the line is the end of the line';
+
+is drawn-between('hello world', 6, 11), 'world', 'a plain line is cut by counting';
+is drawn-between("a\tb", 2, 5), '  b', 'a tab cut by the left edge shows the part in view';
+is drawn-between('中文', 1, 4), ' 文', 'half a wide character shows as a space';

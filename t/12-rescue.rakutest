@@ -1,0 +1,50 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+#| Rescue: unsaved text is kept in a file of its own, never over a file
+#| that is already there, and text with nothing unsaved is left alone.
+
+use v6;
+use lib 'lib';
+use lib 't/lib';
+
+use Test;
+use NX1Test;
+use NX1::Document;
+use NX1::Document::Rescue;
+use NX1::Editor;
+
+plan 7;
+
+my $folder = scratch-folder();
+my $path   = $folder.add('notes.txt').Str;
+$path.IO.spurt("as it was\n");
+
+my $document = NX1::Document.new(:$path);
+my $editor   = NX1::Editor.new;
+
+#| rescue with what is said kept in a file, and give back what was said
+sub said-on-rescuing (--> Str) {
+    my $said = $folder.add('said.txt');
+    {
+        my $*ERR = $said.open(:w);
+        rescue-unsaved-text($document, $editor);
+        $*ERR.close;
+    }
+    return $said.slurp;
+}
+
+is said-on-rescuing(), '', 'with nothing unsaved, nothing is said';
+nok ($path ~ '.save').IO.e, 'and no file is written';
+
+$editor.type('unsaved words');
+my $said = said-on-rescuing();
+is ($path ~ '.save').IO.slurp, "unsaved words\n", 'unsaved text is kept in a file beside the original';
+ok $said.contains($path ~ '.save'), 'and where it went is said';
+is $path.IO.slurp, "as it was\n", 'the original is left as it was';
+
+$editor.type(', and more');
+said-on-rescuing();
+is ($path ~ '.save.1').IO.slurp, "unsaved words, and more\n", 'a second rescue takes the next free name';
+is ($path ~ '.save').IO.slurp, "unsaved words\n", 'and leaves the first rescue alone';
+
+remove-folder($folder);

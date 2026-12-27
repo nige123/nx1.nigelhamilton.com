@@ -1,0 +1,29 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+use v6;
+use lib 'lib';
+
+use Test;
+
+my @modules = <
+    NX1::CLI                 NX1::CLI::Request        NX1::Document            NX1::Document::Rescue
+    NX1::Editor              NX1::Editor::Replacement NX1::Settings            NX1::Syntax
+    NX1::Syntax::Highlight   NX1::Syntax::Highlighter NX1::Syntax::Raku        NX1::Terminal
+    NX1::Terminal::Decoder   NX1::Terminal::Key       NX1::Text::Buffer        NX1::Text::Change
+    NX1::Text::Columns       NX1::Text::History       NX1::Text::Place         NX1::Text::Search
+    NX1::Text::Span          NX1::UI                  NX1::UI::Asker           NX1::UI::Deeds::Files
+    NX1::UI::Deeds::Finding  NX1::UI::Help            NX1::UI::Hints           NX1::UI::Keymap
+    NX1::UI::Keys            NX1::UI::Layout          NX1::UI::Paint           NX1::UI::Prompt
+    NX1::UI::Row             NX1::UI::Screen          NX1::UI::Title           NX1::UI::View
+    NX1::Version             NX1::Welcome             NX1::Welcome::Canvas     NX1::Welcome::Once
+    NX1::Welcome::Player     NX1::Welcome::Texticon   NX1::Words               NX1::Words::English
+    NX1::Syntax::Raku::Ends  NX1::Syntax::Raku::Lexicon NX1::Jmp               NX1::UI::Deeds::Jumping
+    NX1::Text::Trail         NX1::Text::Completion    NX1::UI::Deeds::Walking  NX1::UI::Deeds::Completing
+    NX1::Syntax::Ends        NX1::Syntax::Reader      NX1::Syntax::JSON        NX1::Syntax::YAML
+    NX1::Syntax::Markdown    NX1::Syntax::Perl        NX1::Syntax::Perl::Lexicon
+    NX1::Text::Sections      NX1::UI::Folds           NX1::UI::Deeds::Folding
+>;
+
+plan @modules.elems;
+
+use-ok($_) for @modules;

@@ -1,0 +1,52 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+use v6;
+use lib 'lib';
+use lib 't/lib';
+
+use Test;
+use NX1Test;
+use NX1::UI::Help;
+use NX1::UI::Keymap;
+use NX1::Words;
+use NX1::Words::English;
+
+plan 13;
+
+is phrase('remark.cancelled'), 'Cancelled', 'a sentence is asked for by its key';
+is phrase('cli.version', version => '7'), 'nx1 - version 7', 'a slot is filled in';
+is phrase('remark.not-found', needle => '[-needle-]'), '"[-needle-]" not found', 'what fills a slot is not read as a template again';
+is phrase('ask.search-again', needle => 'cat'), 'Search [cat]:', 'a slot can sit inside brackets';
+is phrase-counting('remark.wrote', 1),  'Wrote 1 line',   'one of a thing reads one way';
+is phrase-counting('remark.wrote', 12), 'Wrote 12 lines', 'and several another';
+
+throws-like { phrase('no.such-key') }, Exception,
+    message => /'no words for' .* 'no.such-key'/,
+    'a key with no sentence names itself';
+
+# every key the code asks for by name has a sentence
+my $code   = files-under('lib'.IO).map({ .slurp }).join("\n");
+my @asked  = $code.comb(/ <?after "phrase('" > <[a..z.-]>+ <?before "'" > /).unique.grep({ not .ends-with('.') });
+my @absent = @asked.grep({ not has-phrase($_) });
+ok @asked.elems > 30, 'the code asks for its sentences by key';
+is @absent.join(' '), '', 'and every key it asks for has a sentence';
+
+# a sentence that counts has both its forms
+my @counted = $code.comb(/ <?after "phrase-counting('" > <[a..z.-]>+ <?before "'" > /).unique;
+sub reads-both-ways (Str $key --> Bool) {
+    return False unless has-phrase($key ~ '.one');
+    return has-phrase($key ~ '.many');
+}
+my @lopsided = @counted.grep({ not reads-both-ways($_) });
+is @lopsided.join(' '), '', 'every sentence that counts reads for one and for many';
+
+# every deed a key can do has its words in the help, and every hinted deed has its hint
+my @unexplained = all-deeds().grep({ not has-phrase('deed.' ~ $_) });
+is @unexplained.join(' '), '', 'every deed has its words in the help';
+my @unhinted = editing-hints().grep({ not has-phrase('hint.' ~ $_) });
+is @unhinted.join(' '), '', 'every hinted deed has its hint';
+
+# and no sentence is left over from a deed that has gone
+my @deeds   = all-deeds();
+my @orphans = NX1::Words::English::every-key().grep({ .starts-with('deed.') }).grep({ .substr(5) ne any(@deeds) });
+is @orphans.join(' '), '', 'no deed has words and no key';

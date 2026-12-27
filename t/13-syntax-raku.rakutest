@@ -1,0 +1,89 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+#| What is highlighted in a line of Raku, and the state a line leaves for
+#| the next.
+
+use v6;
+use lib 'lib';
+
+use Test;
+use NX1::Syntax::Raku;
+
+plan 38;
+
+#| a line read in a state: each highlight as kind[text], and the reading
+sub read (Str $text, Str $state-before = '') {
+    return NX1::Syntax::Raku.new(:$text, :$state-before);
+}
+
+sub highlights-in (Str $text, Str $state-before = '' --> Str) {
+    return read($text, $state-before).highlights.map({ .kind ~ '[' ~ $text.substr(.from, .to - .from) ~ ']' }).join(' ');
+}
+
+# --- words
+
+is highlights-in('my $x = 5;'), 'keyword[my] value[5]', 'a keyword and a number are highlighted, a variable is not';
+is highlights-in('return unless $step.is-due;'), 'keyword[return] keyword[unless]', 'kebab-case names are one word';
+is highlights-in('$x.if; $y!last; :default; default => 3'), 'value[3]', 'a keyword is only a name as a method, a colon pair or a key';
+is highlights-in('has Str $.name; my IO::Path $file;'), 'keyword[has] type[Str] keyword[my] type[IO::Path]', 'the name of a type is highlighted';
+is highlights-in('TAB-WIDTH + NX1::Settings::TAB-WIDTH'), 'type[NX1::Settings::TAB-WIDTH]', 'a constant in capitals is plain, a name with :: is a type';
+is highlights-in('True, False, Nil, self'), 'value[True] value[False] value[Nil] value[self]', 'values with names are highlighted';
+is highlights-in('CATCH { default { .rethrow } }'), 'keyword[CATCH] keyword[default]', 'a phaser is a keyword, not a type';
+
+# --- numbers
+
+is highlights-in('42 + 1_000 + 3.14 + 1e-5 + 0x1f'), 'value[42] value[1_000] value[3.14] value[1e-5] value[0x1f]', 'numbers of every shape';
+is highlights-in('1..5; 12.say; $step2'), 'value[1] value[5] value[12]', 'a number stops at a range or a method, and is not part of a name';
+
+# --- strings
+
+is highlights-in(q{say 'it\'s' ~ "a \"b\" c";}), q{string['it\'s'] string["a \"b\" c"]}, 'quoted strings, with their escaped quotes';
+is highlights-in(q{"Total: { @x.join(", ") }!" ~ $y}), q{string["Total: { @x.join(", ") }!"]}, 'a string may hold a block with a string of its own';
+is highlights-in(q{my $s = "never closed}), q{keyword[my] string["never closed]}, 'a string left open runs to the end of the line';
+is highlights-in('q[a [b] c]; qq{x}; q/y/'), 'string[q[a [b] c]] string[qq{x}] string[q/y/]', 'quoting words, with brackets that nest';
+is highlights-in('q => 1, q(2), %h<q>'), 'value[1] value[2] string[<q>]', 'a quoting word is a name as a key or a call';
+is highlights-in('for <lib bin t> -> $dir { %h<key>; $/<name> }'), 'keyword[for] string[<lib bin t>] string[<key>] string[<name>]', 'quoted words and keys in angle brackets';
+is highlights-in('$a < $b and $c > 3; 1 <=> 2; -> $x { }'), 'keyword[and] value[3] value[1] value[2]', 'a < that compares is not a quote';
+
+# --- regexes
+
+is highlights-in('$x ~~ /^ \d+ $/;'), 'regex[/^ \d+ $/]', 'a regex after an operator';
+is highlights-in('return /a\/b/ if m:i/foo/;'), 'keyword[return] regex[/a\/b/] keyword[if] regex[m:i/foo/]', 'a regex after a keyword, and one opened by m';
+is highlights-in(q{/ '/' /}), q{regex[/ '/' /]}, 'a quoted / does not close a regex';
+is highlights-in('s/this/that/; s:g[a] = 1'), 'regex[s/this/that/] regex[s:g[a]] value[1]', 'a substitution has two parts, or one in brackets';
+is highlights-in('$total / 2 + %h<n> / 3 + count() / 4'), 'value[2] string[<n>] value[3] value[4]', 'a / after a term divides';
+is highlights-in('$a // 5'), 'value[5]', '// is an operator';
+
+# --- comments
+
+is highlights-in('say 1; # the rest'), 'value[1] comment[# the rest]', 'a comment runs to the end of the line';
+is highlights-in('#| what it is for'), 'comment[#| what it is for]', 'so does a declarator comment';
+is highlights-in('say #`( not this ) 2;'), 'comment[#`( not this )] value[2]', 'an embedded comment ends at its bracket';
+is highlights-in(q{say '#not'; "# nor this"}), q{string['#not'] string["# nor this"]}, 'a # in a string is no comment';
+
+# --- pod
+
+my $pod = read('=begin pod');
+is $pod.highlights.map({ .kind }).join, 'pod', 'a pod directive is pod';
+is highlights-in('Some words my $x', $pod.state-after), 'pod[Some words my $x]', 'and so is every line inside its block';
+
+my $nested = read('=begin code', $pod.state-after);
+is read('=end code', $nested.state-after).state-after, $pod.state-after, 'pod blocks nest';
+is read('=end pod', $pod.state-after).state-after, '', 'the last =end goes back to code';
+
+my $heading = read('=head1 NAME');
+is highlights-in('more of it', $heading.state-after), 'pod[more of it]', 'a pod paragraph runs on';
+is read('', $heading.state-after).state-after, '', 'to a blank line';
+is read('anything', read('=finish').state-after).state-after, read('=finish').state-after, 'everything after =finish is pod';
+
+# --- heredocs
+
+my $opens = read('my $usage = q:to/END/;');
+is highlights-in('my $usage = q:to/END/;'), 'keyword[my] string[q:to/END/]', 'the opening of a heredoc is a string';
+is highlights-in('    my $x = 5;', $opens.state-after), 'string[    my $x = 5;]', 'and so are the lines of the heredoc';
+is read('    END', $opens.state-after).state-after, '', 'its end mark goes back to code';
+is read('# about q:to/END/', '').state-after, '', 'a heredoc named in a comment opens nothing';
+
+# --- the quick look
+
+is NX1::Syntax::Raku.state-left-by('my $x = 5;', ''), '', 'a plain line of code leaves code';

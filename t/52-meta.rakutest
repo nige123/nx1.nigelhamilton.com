@@ -1,0 +1,39 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+# META6.json is what zef and raku.land read. It must name every module, or
+# zef will not install it; and its version is the one nx1 says.
+use v6;
+use lib 'lib';
+use lib 't/lib';
+
+use Test;
+use NX1Test;
+use NX1::Version;
+
+plan 6;
+
+my $repo = $*PROGRAM.parent.parent;             # this file lives in t/
+my $meta = $repo.add('META6.json').slurp;
+
+#| the value of a top-level string field
+sub field (Str $name) {
+    return $meta ~~ / '"' $name '"' \s* ':' \s* '"' (<-["]>*) '"' / ?? ~$0 !! '';
+}
+
+is field('name'), 'nx1', 'the distribution is called nx1';
+is field('version'), NX1::Version::VERSION, 'its version is the one nx1 says';
+is field('license'), 'Apache-2.0', 'under the Apache Licence 2.0';
+
+my @paths    = files-under($repo.add('lib')).map({ .relative($repo) }).sort;
+my @provided = $meta.comb(/ '"' ('lib/' <-["]>+) '"' /, :match).map({ ~.[0] }).sort;
+is @provided.join(' '), @paths.join(' '), 'provides lists every module, and no module that is gone';
+
+#| the module name a path under lib stands for
+sub module-named-by (Str $path) {
+    return $path.subst(/^ 'lib/' /, '').subst(/ '.rakumod' $/, '').subst('/', '::', :g);
+}
+
+my @misnamed = @paths.grep({ not $meta.contains('"' ~ module-named-by($_) ~ '"') });
+is @misnamed.join(' '), '', 'each under its own name';
+
+ok $repo.add('LICENSE').e, 'and the licence is in the repo';

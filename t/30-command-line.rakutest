@@ -1,0 +1,66 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+# The command line: what each form of it asks for, and what the command
+# itself prints and exits with. Scripts may call `nx1 version` and
+# `nx1 help`, so their output and exit codes are pinned here.
+use v6;
+use lib 'lib';
+use lib 't/lib';
+
+use Test;
+use NX1::CLI::Request;
+use NX1::Version;
+use NX1Test;
+
+plan 31;
+
+sub request (*@args) { NX1::CLI::Request.from(@args) }
+
+is request().wants, 'edit', 'no arguments edits a new buffer';
+is request().path,  '',     'which has no name';
+nok request().place.defined, 'and starts at the top';
+
+is request('notes.txt').path, 'notes.txt', 'an argument is the file to edit';
+is request('+12', 'notes.txt').place.Str, '12:1', '+12 starts at line 12';
+is request('+12,5', 'notes.txt').place.Str, '12:5', '+12,5 at column 5 of it';
+is request('notes.txt', '+12').path, 'notes.txt', 'the line can come after the file';
+is request('+7').place.Str, '7:1', 'or with no file at all';
+
+is request('help').wants,      'help',    'help asks for the help';
+is request('--help').wants,    'help',    'so does --help, for hands that reach for it';
+is request('version').wants,   'version', 'version asks for the version';
+is request('./help').wants,    'edit',    'a file called help is edited by its path';
+
+is request('a.txt', 'b.txt').wants, 'nothing', 'two files are one too many';
+ok request('a.txt', 'b.txt').complaint.contains('one file at a time'), 'and the complaint says so';
+is request('-x').wants, 'nothing', 'an option nx1 does not have is refused';
+ok request('-x').complaint.contains('nx1 ./-x'), 'with the way to edit a file of that name';
+
+# --- the command itself
+my ($exit, $out, $err) = nx1('version');
+is $exit, 0, 'nx1 version exits successfully';
+is $out.chomp, 'nx1 - version ' ~ NX1::Version::VERSION, 'and says the version';
+is $err, '', 'with nothing on standard error';
+
+($exit, $out, $err) = nx1('help');
+is $exit, 0, 'nx1 help exits successfully';
+ok $out.contains('nx1 <file>'), 'and shows how to edit a file';
+ok $out.contains('Ctrl-G shows every key'), 'and where the keys are explained';
+ok $out.lines.elems <= 20, 'in a screen that fits a small window';
+
+($exit, $out, $err) = nx1('-x');
+is $exit, 1, 'an option nx1 does not have exits with 1';
+ok $err.contains('nx1 has no option -x'), 'and says so on standard error';
+is $out, '', 'with nothing on standard output';
+
+# the tests run with no terminal, which is what a pipe looks like to nx1
+($exit, $out, $err) = nx1('some-file.txt');
+is $exit, 1, 'with no terminal to draw on, nx1 stops';
+ok $err.contains('nx1 needs a terminal'), 'and says what it needs';
+
+($exit, $out, $err) = nx1('welcome');
+is $exit, 1, 'the welcome needs a terminal too';
+ok $err.contains('nx1 needs a terminal'), 'and says so';
+
+($exit, $out, $err) = nx1('help');
+ok $out.contains('nx1 welcome'), 'the help says how to play the welcome again';

@@ -1,0 +1,55 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+use v6;
+use lib 'lib';
+
+use Test;
+use NX1::Editor;
+use NX1::Editor::Replacement;
+use NX1::Text::Buffer;
+use NX1::Text::Place;
+
+plan 10;
+
+my constant Place = NX1::Text::Place;
+
+sub editor-of (*@lines) { NX1::Editor.new(buffer => NX1::Text::Buffer.new(:@lines)) }
+sub text-of ($editor)   { $editor.buffer.lines.join('|') }
+
+#| walk every match, replacing each
+sub replace-all ($editor, Str $needle, Str $with) {
+    my $walk = NX1::Editor::Replacement.new(:$editor, :$needle, :$with);
+    $walk.replace-it while $walk.find-next;
+    return $walk.replaced;
+}
+
+my $editor = editor-of('a cat, a cat', 'no match', 'the cat');
+is replace-all($editor, 'cat', 'dog'), 3, 'every match is met';
+is text-of($editor), 'a dog, a dog|no match|the dog', 'and replaced';
+
+$editor = editor-of('cat one', 'cat two', 'cat three');
+$editor.go-to(Place.at(1, 0));
+is replace-all($editor, 'cat', 'dog'), 3, 'a walk that starts in the middle goes round to the top';
+is text-of($editor), 'dog one|dog two|dog three', 'and meets each match once';
+
+$editor = editor-of('aaa');
+is replace-all($editor, 'a', 'aa'), 3, 'a replacement that holds the words looked for is not met again';
+is text-of($editor), 'aaaaaa', 'so the walk ends';
+
+# the walk begins mid-line: a replacement before the start, made after going round, moves the start along
+$editor = editor-of('x x x x');
+$editor.go-to(Place.at(0, 4));
+is replace-all($editor, 'x', 'yyy'), 4, 'matches before the start on its own line are met once each';
+is text-of($editor), 'yyy yyy yyy yyy', 'however far the start has moved';
+
+$editor = editor-of('cat cat cat');
+my $walk = NX1::Editor::Replacement.new(
+    editor => $editor,
+    needle => 'cat',
+    with   => 'dog',
+);
+$walk.find-next; $walk.pass-it-by;
+$walk.find-next; $walk.replace-it;
+$walk.find-next; $walk.pass-it-by;
+nok $walk.find-next, 'a match passed by is not offered again';
+is text-of($editor), 'cat dog cat', 'and only the chosen one changed';

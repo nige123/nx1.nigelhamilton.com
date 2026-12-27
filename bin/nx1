@@ -1,0 +1,10 @@
+#!/usr/bin/env raku
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+# nx1 - a small text editor for the terminal, with nano's keys.
+# `nx1 help` shows the command line; Ctrl-G inside nx1 shows every key.
+# Apache Licence 2.0.
+
+use NX1::CLI;
+
+run-nx1(@*ARGS);

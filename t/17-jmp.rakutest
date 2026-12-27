@@ -1,0 +1,55 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+#| jmp, as nx1 finds and runs it: the one on the path, or the one NX1_JMP names.
+use v6;
+use lib 'lib';
+use lib 't/lib';
+
+use Test;
+use NX1::Jmp;
+use NX1::Settings;
+use NX1Test;
+
+plan 9;
+
+my constant JMP-VARIABLE = NX1::Settings::JMP-VARIABLE;
+
+my $folder      = scratch-folder();
+my $path-before = %*ENV<PATH>;
+
+#| a program in the scratch folder that leaves with an exit code
+sub program (Str $name, Int $exit-code --> Str) {
+    my $file = $folder.add($name);
+    $file.spurt("#!/bin/sh\nexit $exit-code\n");
+    $file.chmod(0o755);
+    return $file.Str;
+}
+
+%*ENV{JMP-VARIABLE}:delete;
+is jmp-command(), 'jmp', 'the jmp to run is the one on the path';
+
+%*ENV<PATH> = $folder.Str;
+nok jmp-is-here(), 'a path with no jmp on it has no jmp';
+
+program('jmp', 0);
+ok jmp-is-here(), 'a jmp on the path is found';
+%*ENV<PATH> = $path-before;
+
+my $other = program('other-jmp', 0);
+%*ENV{JMP-VARIABLE} = $other;
+is jmp-command(), $other, 'NX1_JMP names another jmp to run';
+ok jmp-is-here(), 'one named with its folder is looked for there';
+ok run-jmp(), 'running it goes well when it leaves with 0';
+
+%*ENV{JMP-VARIABLE} = program('failing-jmp', 3);
+nok run-jmp(), 'a jmp that leaves with an error did not go well';
+
+%*ENV{JMP-VARIABLE} = $folder.add('no-such-jmp').Str;
+nok jmp-is-here(), 'a jmp that is not there is not here';
+
+$folder.add('words.txt').spurt("not a program\n");
+%*ENV{JMP-VARIABLE} = $folder.add('words.txt').Str;
+nok jmp-is-here(), 'nor is a file that cannot be run';
+
+%*ENV{JMP-VARIABLE}:delete;
+remove-folder($folder);

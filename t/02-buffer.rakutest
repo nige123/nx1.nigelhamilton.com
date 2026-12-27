@@ -1,0 +1,52 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+use v6;
+use lib 'lib';
+
+use Test;
+use NX1::Text::Buffer;
+use NX1::Text::Place;
+
+plan 22;
+
+my constant Place = NX1::Text::Place;
+
+sub buffer-of (*@lines) { NX1::Text::Buffer.new(:@lines) }
+
+is NX1::Text::Buffer.new.line-count, 1, 'an empty buffer still has one line';
+is NX1::Text::Buffer.new.line(0), '', 'and that line is empty';
+
+my $buffer = buffer-of('one', 'two', 'three');
+is $buffer.line-count, 3, 'a buffer holds its lines';
+is $buffer.end.Str, '3:6', 'its end is after the last character';
+is $buffer.nearest-to(99, 99).Str, '3:6', 'a place off the text is brought back onto it';
+is $buffer.nearest-to(1, 99).Str, '2:4', 'a column past a line is the line end';
+
+is $buffer.place-before(Place.at(1, 0)).Str, '1:4', 'back from a line start is the end of the line above';
+is $buffer.place-after(Place.at(0, 3)).Str,  '2:1', 'on from a line end is the start of the line below';
+is $buffer.place-before($buffer.start).Str,  '1:1', 'the start is its own neighbour';
+is $buffer.place-after($buffer.end).Str,     '3:6', 'and so is the end';
+
+is $buffer.text-between(Place.at(0, 1), Place.at(0, 3)), 'ne', 'text within a line';
+is $buffer.text-between(Place.at(0, 1), Place.at(2, 2)), "ne\ntwo\nth", 'text across lines has its breaks';
+
+my $end = $buffer.insert(Place.at(1, 1), 'XY');
+is $buffer.line(1), 'tXYwo', 'text goes in within a line';
+is $end.Str, '2:4', 'and insert says where it ends';
+
+$end = $buffer.insert(Place.at(0, 3), "\nnew\n");
+is $buffer.lines.join('|'), 'one|new||tXYwo|three', 'text with breaks makes new lines';
+is $end.Str, '3:1', 'and ends on the last of them';
+
+is $buffer.remove(Place.at(0, 3), Place.at(2, 0)), "\nnew\n", 'what is taken out is handed back';
+is $buffer.lines.join('|'), 'one|tXYwo|three', 'and the lines close up';
+
+$buffer.remove(Place.at(0, 0), $buffer.end);
+is $buffer.line-count, 1, 'taking everything out leaves one line';
+is $buffer.line(0), '', 'which is empty';
+
+# an accent typed after its letter joins the letter: the line grows by no characters
+my $accented = buffer-of('e');
+$end = $accented.insert(Place.at(0, 1), "\x[301]");
+is $accented.line(0).chars, 1, 'an accent joins the letter before it';
+is $end.Str, '1:2', 'and the end is measured from the line as it now stands';

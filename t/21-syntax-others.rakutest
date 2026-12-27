@@ -1,0 +1,104 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+#| What is highlighted in a line of JSON, YAML, Markdown and Perl, and the
+#| state a line leaves for the next.
+
+use v6;
+use lib 'lib';
+
+use Test;
+use NX1::Syntax::JSON;
+use NX1::Syntax::Markdown;
+use NX1::Syntax::Perl;
+use NX1::Syntax::YAML;
+
+plan 52;
+
+#| the highlights in a line read by a reader: each as kind[text]
+sub highlights-of ($reader, Str $text, Str $state-before = '' --> Str) {
+    return $reader.new(:$text, :$state-before).highlights.map({ .kind ~ '[' ~ $text.substr(.from, .to - .from) ~ ']' }).join(' ');
+}
+
+#| the state a line leaves, read in a state
+sub state-after ($reader, Str $text, Str $state-before = '' --> Str) {
+    return $reader.state-left-by($text, $state-before);
+}
+
+# --- JSON
+
+my constant JSON = NX1::Syntax::JSON;
+
+is highlights-of(JSON, '  "name": "nx1",'), 'key["name"] string["nx1"]', 'a string before a colon is a key, and one after it a string';
+is highlights-of(JSON, '"n": -1.5e3, "ok": true, "x": null'), 'key["n"] value[-1.5e3] key["ok"] value[true] key["x"] value[null]', 'numbers, true, false and null are values';
+is highlights-of(JSON, '"say": "a \"quoted\" word"'), 'key["say"] string["a \"quoted\" word"]', 'a quote with a backslash before it does not end a string';
+is highlights-of(JSON, '[1, 2, "three"]'), 'value[1] value[2] string["three"]', 'a list is read the same way';
+is highlights-of(JSON, '"open'), 'string["open]', 'a string left open runs to the end of the line';
+is state-after(JSON, '{'), '', 'no line of JSON leaves the next inside anything';
+
+# --- YAML
+
+my constant YAML = NX1::Syntax::YAML;
+
+is highlights-of(YAML, 'name: nx1 # the editor'), 'key[name] comment[# the editor]', 'a key, and a comment after a space';
+is highlights-of(YAML, '  - port: 8080'), 'key[port] value[8080]', 'a key in a list, and a number';
+is highlights-of(YAML, 'on: [push, 12, true]'), 'key[on] value[12] value[true]', 'values in a list written on one line';
+is highlights-of(YAML, 'url: http://example.com/#top'), 'key[url]', 'a # inside a word is not a comment, nor a colon inside one a key';
+is highlights-of(YAML, 'title: "The: one"'), 'key[title] string["The: one"]', 'a quoted string';
+is highlights-of(YAML, '---'), 'keyword[---]', 'the mark that starts a document';
+is highlights-of(YAML, 'base: &base'), 'key[base] keyword[&base]', 'an anchor';
+is highlights-of(YAML, '  <<: *base'), 'keyword[*base]', 'and an alias';
+is highlights-of(YAML, '# all comment'), 'comment[# all comment]', 'a line that is a comment';
+is highlights-of(YAML, 'inline: {a: 1, b: no}'), 'key[inline] value[1] value[no]', 'a mapping written on one line';
+
+my $block = state-after(YAML, '  run: |');
+is $block, 'block 2', 'a line that ends in | opens a block of text';
+is highlights-of(YAML, '    echo hi', $block), 'string[    echo hi]', 'a line indented further is part of it';
+is state-after(YAML, '', $block), $block, 'and so is a blank line';
+is highlights-of(YAML, '  next: 1', $block), 'key[next] value[1]', 'a line indented no further ends it';
+is state-after(YAML, '  next: 1', $block), '', 'and the lines after are YAML again';
+is state-after(YAML, 'plain: text'), '', 'most lines open nothing';
+
+# --- Markdown
+
+my constant Markdown = NX1::Syntax::Markdown;
+
+is highlights-of(Markdown, '## The keys'), 'heading[## The keys]', 'a heading is the whole line';
+is highlights-of(Markdown, '#hashtag'), '', 'a # hard against a word is not a heading';
+is highlights-of(Markdown, '> said'), 'comment[> said]', 'a quote';
+is highlights-of(Markdown, '- a `key` in **bold** and *slanted*'), 'keyword[-] code[`key`] emphasis[**bold**] emphasis[*slanted*]', 'a list mark, code and emphasis';
+is highlights-of(Markdown, '12. see [the map](SOURCE-MAP.md) or https://raku.land now'), 'keyword[12.] link[[the map](SOURCE-MAP.md)] link[https://raku.land]', 'a numbered item, and links';
+is highlights-of(Markdown, 'a snake_case_name and 2 * 3 * 4'), '', 'an underscore inside a word is not emphasis, nor a star with spaces round it';
+is highlights-of(Markdown, 'plain _slanted_ words'), 'emphasis[_slanted_]', 'underscores round a word are';
+is highlights-of(Markdown, '---'), 'keyword[---]', 'a rule';
+
+my $fence = state-after(Markdown, '```raku');
+is $fence, 'fence ```', 'a fence opens a block of code';
+is highlights-of(Markdown, '# not a heading', $fence), 'code[# not a heading]', 'and every line in it is code';
+is state-after(Markdown, 'my $x;', $fence), $fence, 'which goes on';
+is state-after(Markdown, '```', $fence), '', 'until the fence that closes it';
+is state-after(Markdown, '~~~', $fence), $fence, 'a fence of the other kind does not close it';
+is state-after(Markdown, 'plain words'), '', 'most lines open nothing';
+
+# --- Perl
+
+my constant Perl = NX1::Syntax::Perl;
+
+is highlights-of(Perl, 'my $x = 5; # five'), 'keyword[my] value[5] comment[# five]', 'a keyword, a number and a comment; a variable is plain';
+is highlights-of(Perl, 'my @l = qw(a b); my %h = (if => 1);'), 'keyword[my] string[qw(a b)] keyword[my] value[1]', 'quoted words are a string, and a key before => is only a name';
+is highlights-of(Perl, 'if ($name =~ m/^\w+$/i) { print "ok\n" }'), 'keyword[if] regex[m/^\w+$/i] keyword[print] string["ok\n"]', 'a regex with its letters, and a string';
+is highlights-of(Perl, '$t =~ s/this/that/g; $u =~ s{a}{b}x;'), 'regex[s/this/that/g] regex[s{a}{b}x]', 'a substitution has two parts, between marks or brackets';
+is highlights-of(Perl, 'my $n = $a / $b / 2;'), 'keyword[my] value[2]', 'a / after a term divides';
+is highlights-of(Perl, 'my ($first) = split /,/, $line;'), 'keyword[my] keyword[split] regex[/,/]', 'and after a function it opens a regex';
+is highlights-of(Perl, 'my $o = My::Class->new; $o->print; $o->{y} = 1;'), 'keyword[my] type[My::Class] value[1]', 'a package is named, and a method or a key in braces is only a name';
+is highlights-of(Perl, 'return undef unless defined $_[0];'), 'keyword[return] value[undef] keyword[unless] keyword[defined] value[0]', 'undef is a value';
+is highlights-of(Perl, 'my $last = $#list;'), 'keyword[my]', 'the # in $#list starts no comment';
+
+my $heredoc = state-after(Perl, 'print <<"END";');
+ok $heredoc.starts-with('heredoc'), 'a heredoc is opened on the line that names its end mark';
+is highlights-of(Perl, '  some text', $heredoc), 'string[  some text]', 'its lines are a string';
+is state-after(Perl, 'END', $heredoc), '', 'up to the line of its end mark';
+
+is state-after(Perl, '=head1 NAME'), 'pod', 'a line that opens with = starts pod';
+is highlights-of(Perl, 'my $x;', 'pod'), 'pod[my $x;]', 'and every line is pod';
+is state-after(Perl, '=cut', 'pod'), '', 'until =cut';
+is state-after(Perl, '=cut', state-after(Perl, '=pod', state-after(Perl, '__END__'))), 'end', 'after __END__ only pod is highlighted, and =cut goes back to plain';

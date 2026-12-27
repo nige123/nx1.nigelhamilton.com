@@ -1,0 +1,105 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+use v6;
+use lib 'lib';
+
+use Test;
+use NX1::Text::Buffer;
+use NX1::Text::Place;
+use NX1::Text::Span;
+use NX1::UI::View;
+
+plan 25;
+
+my constant Place = NX1::Text::Place;
+
+#| a row with its colours taken out
+sub plain (Str $row) { $row.subst(/ \e '[' <[0..9;]>* 'm' /, '', :g) }
+
+my @lines  = (1 .. 100).map({ "line $_" });
+my $buffer = NX1::Text::Buffer.new(:@lines);
+my $view   = NX1::UI::View.new;
+
+#| follow the cursor to a place on a screen of 10 rows by 20 columns
+sub look-at (Place $cursor) {
+    $view.follow($buffer, $cursor, 10, 20);
+    return $view.rows-of($buffer, $cursor, 10, 20).map({ plain($_) }).List;
+}
+
+my @rows = look-at(Place.at(0, 0));
+is @rows.elems, 10, 'the view gives a row for each row of the screen';
+is @rows[0], 'line 1', 'starting at the top';
+
+look-at(Place.at(9, 0));
+is $view.top, 0, 'a cursor on the last row needs no scrolling';
+look-at(Place.at(10, 0));
+is $view.top, 1, 'one line below the screen scrolls by one line';
+is $view.cursor-row(Place.at(10, 0)), 9, 'and the cursor is on the bottom row';
+look-at(Place.at(0, 0));
+is $view.top, 0, 'one line above scrolls back';
+
+look-at(Place.at(60, 0));
+is $view.top, 55, 'a line far away is put in the middle of the screen';
+@rows = look-at(Place.at(99, 0));
+ok @rows.first({ $_ eq 'line 100' }), 'the last line can be reached';
+
+my @short  = 'only', 'two';
+my $small  = NX1::Text::Buffer.new(lines => @short);
+my $little = NX1::UI::View.new;
+$little.follow($small, Place.at(0, 0), 10, 20);
+is $little.rows-of($small, Place.at(0, 0), 10, 20)[2], '', 'rows past the end of the text are empty';
+
+# --- a line too long for the screen
+my @wide   = 'short', 'abcdefghijklmnopqrstuvwxyz0123456789', 'also short';
+my $long   = NX1::Text::Buffer.new(lines => @wide);
+my $across = NX1::UI::View.new;
+
+sub look-across (Place $cursor) {
+    $across.follow($long, $cursor, 5, 20);
+    return $across.rows-of($long, $cursor, 5, 20).map({ plain($_) }).List;
+}
+
+@rows = look-across(Place.at(0, 0));
+is @rows[1], 'abcdefghijklmnopqrs>', 'a line that carries on past the right edge says so';
+is @rows[1].chars, 20, 'and still fits the screen';
+
+@rows = look-across(Place.at(1, 30));
+ok @rows[1].starts-with('<'), 'with the cursor far along, the line slides and says it carries on to the left';
+ok @rows[1].contains('4'), 'so the cursor is in view';
+is @rows[0], 'short', 'and only the cursor line slides';
+my $column = $across.cursor-column($long, Place.at(1, 30));
+ok 0 < $column < 19, 'the cursor is never under a mark';
+
+@rows = look-across(Place.at(1, 36));
+nok @rows[1].ends-with('>'), 'at the end of the line nothing carries on to the right';
+
+# --- what a search found is lit up
+my @found  = 'find the cat here', 'not here';
+my $text   = NX1::Text::Buffer.new(lines => @found);
+my $lit    = NX1::Text::Span.along(Place.at(0, 9), 3);
+my @lit-rows = NX1::UI::View.new.rows-of($text, Place.at(0, 9), 2, 40, :$lit);
+ok @lit-rows[0].contains("\e[7mcat\e[0m"), 'the words a search found are lit up';
+is plain(@lit-rows[0]), 'find the cat here', 'and the line reads the same';
+nok @lit-rows[1].contains("\e[7m"), 'no other line is lit';
+
+# --- folds
+
+my @code   = 'sub a {', '    one;', '    two;', '}', 'after';
+my $code   = NX1::Text::Buffer.new(lines => @code);
+my $folded = NX1::UI::View.new;
+
+#| the rows of the code with the cursor at a place, on a screen of 5 rows by 40 columns
+sub code-rows (Place $cursor) {
+    $folded.follow($code, $cursor, 5, 40);
+    return $folded.rows-of($code, $cursor, 5, 40).map({ plain($_) }).List;
+}
+
+is code-rows(Place.at(0, 0))[1], '    one;', 'with nothing folded, each line has its row';
+
+$folded.folds.fold(0);
+my @folded = code-rows(Place.at(0, 0));
+is @folded[0], 'sub a {  ··· 2 lines', 'a folded line says how many lines it hides';
+is @folded[1], '}', 'and the lines after the fold come straight after it';
+is @folded[2], 'after', 'one to a row';
+is @folded[3], '', 'with the rows past the end of the text left empty';
+is $folded.cursor-row(Place.at(4, 0)), 2, 'the cursor is on the row its line is shown on';

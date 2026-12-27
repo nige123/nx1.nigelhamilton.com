@@ -1,0 +1,79 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+#| Folding: the sections of a text, told by its indentation, and the folds
+#| that hide them.
+
+use v6;
+use lib 'lib';
+
+use Test;
+use NX1::Text::Buffer;
+use NX1::Text::Sections;
+use NX1::UI::Folds;
+
+plan 28;
+
+my @lines =
+    'sub first {',              # 0
+    '    my $x = 1;',           # 1
+    '',                         # 2
+    '    if $x {',              # 3
+    '        say $x;',          # 4
+    '    }',                    # 5
+    '}',                        # 6
+    '',                         # 7
+    'sub second {',             # 8
+    "\treturn;",                # 9
+    '}',                        # 10
+    'plain';                    # 11
+my $buffer = NX1::Text::Buffer.new(:@lines);
+
+# --- sections
+
+is last-line-of-section($buffer, 0), 5, 'a section is the lines indented under a line, blank ones among them';
+is last-line-of-section($buffer, 3), 4, 'a section inside a section ends sooner';
+is last-line-of-section($buffer, 8), 9, 'a tab indents as far as it shows';
+is last-line-of-section($buffer, 11), 11, 'a line with nothing under it opens no section';
+is last-line-of-section($buffer, 6), 6, 'a blank line after a section is not part of the next line\'s';
+ok opens-a-section($buffer, 0), 'a line with lines indented under it opens a section';
+nok opens-a-section($buffer, 7), 'a blank line opens none';
+
+is line-that-opens-section-around($buffer, 4), 3, 'the section a line is in is opened by the nearest line above indented less';
+is line-that-opens-section-around($buffer, 1), 0, 'whichever section that is';
+nok line-that-opens-section-around($buffer, 6).defined, 'a line at the left edge is in no section';
+is outermost-sections($buffer).join(' '), '0 8', 'the outermost sections are those in no other';
+
+# --- folds
+
+my $folds = NX1::UI::Folds.new;
+$folds.look-at($buffer);
+nok $folds.has-any, 'nothing is folded to start with';
+is $folds.row-of(9), 9, 'so every line is on the row of its own number';
+is $folds.line-on(9), 9, 'and every row shows the line of its number';
+
+$folds.fold(0);
+$folds.look-at($buffer);
+ok $folds.is-folded(0), 'a line can be folded';
+is $folds.hidden-under(0), 5, 'and hides the lines of its section';
+is $folds.opener-hiding(4), 0, 'a hidden line knows which line hides it';
+nok $folds.opener-hiding(6).defined, 'and a line on show has none';
+is $folds.row-of(6), 1, 'the line after a fold is on the row after it';
+is $folds.line-on(1), 6, 'and that row shows that line';
+is $folds.row-of(3), 0, 'a hidden line is on the row of the line that hides it';
+
+$folds.fold(3);
+$folds.fold(8);
+$folds.look-at($buffer);
+is $folds.row-of(11), 5, 'a fold inside a fold hides nothing more, and two folds add up';
+is $folds.line-on(3), 8, 'rows go on past each fold';
+
+$folds.lines-changed(7, 1, 3);
+ok $folds.is-folded(10), 'lines put in above a fold move it down with its line';
+nok $folds.is-folded(8), 'and it is no longer where it was';
+
+$folds.lines-changed(0, 1, 1);
+ok $folds.is-folded(3), 'a fold below a changed line stays';
+nok $folds.is-folded(0), 'and a fold whose own line is changed opens';
+
+$folds.open-all;
+nok $folds.has-any, 'every fold can be opened at once';

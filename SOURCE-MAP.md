@@ -1,0 +1,160 @@
+<!-- Copyright Nige Ltd. Author: Nigel Hamilton. -->
+# Source map
+
+Where to go to change a thing. Read this before you search the code.
+`t/50-source-map.rakutest` keeps it true: every path named here is in the
+repo, and every source file in the repo is named here.
+
+## To change...
+
+Keyed by what someone wants to change, in the words they would use.
+
+| To change | Go to | Its tests | Changes with it |
+|---|---|---|---|
+| which key does what, or add a key; the keys that answer a question or close the help | `lib/NX1/UI/Keymap.rakumod` | `t/10-screen-parts.rakutest`, `t/09-words.rakutest` | its `deed.` words in `lib/NX1/Words/English.rakumod`; `README.md` |
+| how a key is written (`PgUp`, `Esc`), or the letter that answers yes, no or all | `lib/NX1/Words/English.rakumod` (its `key.` and `choice.` words) | `t/10-screen-parts.rakutest`, `t/20-interface.rakutest` | the marks `^` and `M-` are in `lib/NX1/Settings.rakumod` |
+| what a key does to the text (move, type, cut, paste, undo) | `lib/NX1/Editor.rakumod` | `t/05-editor.rakutest` | |
+| writing out, saving, reading a file in, or what is said on opening a file | `lib/NX1/UI/Deeds/Files.rakumod` | `t/20-interface.rakutest` | `lib/NX1/UI/Keymap.rakumod` to bind a new deed |
+| asking what to search for, replacing, or going to a line | `lib/NX1/UI/Deeds/Finding.rakumod` | `t/20-interface.rakutest` | `lib/NX1/UI/Keymap.rakumod` to bind a new deed |
+| going on to the next one, or back: which trail is in hand, and what the status line says at each stop | `lib/NX1/UI/Deeds/Walking.rakumod` | `t/20-interface.rakutest` | its `remark.` words in `lib/NX1/Words/English.rakumod`; `README.md` |
+| what a trail is: the order of its stops, and going round | `lib/NX1/Text/Trail.rakumod` | `t/18-trail.rakutest` | |
+| which places count as changed, and where each is after later changes | `lib/NX1/Text/History.rakumod`, `lib/NX1/Text/Change.rakumod` | `t/18-trail.rakutest` | |
+| what Tab does: completing a word, going on to the next one, when it is a tab; when a word is on offer | `lib/NX1/UI/Deeds/Completing.rakumod` | `t/20-interface.rakutest` | `README.md` |
+| what counts as a word to complete, and how far around the cursor words are looked for | `lib/NX1/Text/Completion.rakumod`; its reach is in `lib/NX1/Settings.rakumod` | `t/19-completion.rakutest` | |
+| how a word on offer is drawn ahead of the cursor | `lib/NX1/UI/View.rakumod`; its colour is in `lib/NX1/Settings.rakumod` | `t/11-view.rakutest`, `t/20-interface.rakutest` | |
+| folding a section away and opening it; what happens to folds and the cursor after other keys | `lib/NX1/UI/Deeds/Folding.rakumod` | `t/20-interface.rakutest` | `README.md` |
+| what a section is: how indentation says where one ends | `lib/NX1/Text/Sections.rakumod` | `t/22-folding.rakutest` | |
+| which lines a fold hides, and which row a line is on with lines hidden | `lib/NX1/UI/Folds.rakumod` | `t/22-folding.rakutest`, `t/11-view.rakutest` | |
+| what a folded line says after its text | `lib/NX1/UI/View.rakumod`; its `fold.` words in `lib/NX1/Words/English.rakumod` | `t/11-view.rakutest` | |
+| jumping: handing the terminal to jmp and taking it back | `lib/NX1/UI/Deeds/Jumping.rakumod` | `t/20-interface.rakutest`, `t/40-in-a-terminal.rakutest` | `README.md` |
+| which jmp is run, and how it is looked for | `lib/NX1/Jmp.rakumod`; its name and `NX1_JMP` are in `lib/NX1/Settings.rakumod` | `t/17-jmp.rakutest` | `README.md` |
+| what happens when something else changes the file under nx1: reading it again, asking before writing over it | `lib/NX1/UI/Deeds/Files.rakumod`; how the change is noticed is in `lib/NX1/Document.rakumod` | `t/20-interface.rakutest`, `t/07-document.rakutest` | `README.md` |
+| leaving, the help screen, showing where the cursor is; who does which deed | `lib/NX1/UI.rakumod` | `t/20-interface.rakutest`, `t/10-screen-parts.rakutest` | `lib/NX1/UI/Keymap.rakumod` to bind a new deed |
+| what the welcome shows and when: the name typed, the strapline, the keys, the wave | `lib/NX1/Welcome.rakumod`; its timings and colours in `lib/NX1/Settings.rakumod` | `t/16-welcome.rakutest` | its words in `lib/NX1/Words/English.rakumod` |
+| the texticon: the shapes of the letters, the cursor that is the 1, and the arrow in the x | `lib/NX1/Welcome/Texticon.rakumod` | `t/16-welcome.rakutest` | |
+| when the welcome plays: once on a machine, and where that is remembered | `lib/NX1/Welcome/Once.rakumod` | `t/16-welcome.rakutest`, `t/40-in-a-terminal.rakutest` | `README.md` |
+| what ends the welcome, or how less motion is asked for | `lib/NX1/Welcome/Player.rakumod` | `t/16-welcome.rakutest` | `README.md` |
+| which files are highlighted, and as which language | `lib/NX1/Syntax.rakumod` | `t/14-highlighter.rakutest` | the endings are in `lib/NX1/Settings.rakumod` (`SYNTAX-ENDINGS`); `README.md` |
+| how a line of Raku is read: pod, heredocs, when `/` is a regex and `<` a quote | `lib/NX1/Syntax/Raku.rakumod` | `t/13-syntax-raku.rakutest` | |
+| Raku's keywords, named values and quoting words, or what counts as a type's name | `lib/NX1/Syntax/Raku/Lexicon.rakumod` | `t/13-syntax-raku.rakutest` | |
+| where a Raku string or regex ends | `lib/NX1/Syntax/Raku/Ends.rakumod` | `t/13-syntax-raku.rakutest` | |
+| where a bracketed stretch, or one between two of the same mark, ends in any language | `lib/NX1/Syntax/Ends.rakumod` | `t/13-syntax-raku.rakutest`, `t/21-syntax-others.rakutest` | |
+| how a line of Perl is read: pod, heredocs, when `/` is a regex | `lib/NX1/Syntax/Perl.rakumod` | `t/21-syntax-others.rakutest` | |
+| Perl's keywords, built-in functions and quoting words | `lib/NX1/Syntax/Perl/Lexicon.rakumod` | `t/21-syntax-others.rakutest` | |
+| how a line of JSON is read: keys, strings, values | `lib/NX1/Syntax/JSON.rakumod` | `t/21-syntax-others.rakutest` | |
+| how a line of YAML is read: keys, comments, blocks of text | `lib/NX1/Syntax/YAML.rakumod` | `t/21-syntax-others.rakutest` | |
+| how a line of Markdown is read: headings, code, emphasis, links | `lib/NX1/Syntax/Markdown.rakumod` | `t/21-syntax-others.rakutest` | |
+| the colour a kind of highlight is drawn in | `lib/NX1/Settings.rakumod` (`HIGHLIGHT-COLOURS`) | `t/15-row.rakutest` | `README.md` |
+| highlighting for another language | a reader beside `lib/NX1/Syntax/JSON.rakumod` that does `lib/NX1/Syntax/Reader.rakumod`; its endings in `lib/NX1/Settings.rakumod`; its class named in `lib/NX1/Syntax/Highlighter.rakumod` | `t/14-highlighter.rakutest`, `t/21-syntax-others.rakutest` | `README.md` |
+| how colour and the lit match are laid over a row | `lib/NX1/UI/Row.rakumod` | `t/15-row.rakutest`, `t/11-view.rakutest` | |
+| where unsaved text goes when nx1 has to stop, and what that file is called | `lib/NX1/Document/Rescue.rakumod` | `t/12-rescue.rakutest` | `README.md`; the name's parts are in `lib/NX1/Settings.rakumod` |
+| how a question is asked on the status line, and which keys answer it | `lib/NX1/UI/Asker.rakumod`, `lib/NX1/UI/Prompt.rakumod` | `t/20-interface.rakutest`, `t/10-screen-parts.rakutest` | |
+| what the status line looks like, or the order of the screen's parts | `lib/NX1/UI/Screen.rakumod` | `t/20-interface.rakutest` | |
+| when the screen is drawn, or how keys typed ahead are handled | `lib/NX1/UI/Keys.rakumod` | `t/20-interface.rakutest` | |
+| any sentence nx1 says: the status line, a question, the usage, the help's words | `lib/NX1/Words/English.rakumod` | `t/09-words.rakutest`, `t/30-command-line.rakutest` | `README.md` when a command or key is named |
+| a number nx1 limits itself by (the tab width, the rows of hints) or a mark it draws | `lib/NX1/Settings.rakumod` | `t/03-columns.rakutest`, `t/10-screen-parts.rakutest` | `README.md` |
+| what the command line takes | `lib/NX1/CLI/Request.rakumod` | `t/30-command-line.rakutest` | the usage in `lib/NX1/Words/English.rakumod`, `README.md` |
+| how a file is read and written: line endings, the last line break, files that are not UTF-8 | `lib/NX1/Document.rakumod` | `t/07-document.rakutest`, `t/20-interface.rakutest` | `README.md` |
+| how search finds a match | `lib/NX1/Text/Search.rakumod` | `t/04-search.rakutest` | |
+| how replace goes from match to match | `lib/NX1/Editor/Replacement.rakumod` | `t/06-replacement.rakutest` | |
+| what undo takes back, and what joins into one undo | `lib/NX1/Text/History.rakumod`, `lib/NX1/Text/Change.rakumod` | `t/05-editor.rakutest` | |
+| how wide a character is on screen, or how a tab or control character is drawn | `lib/NX1/Text/Columns.rakumod` | `t/03-columns.rakutest` | |
+| how the text scrolls, and how a long line is shown | `lib/NX1/UI/View.rakumod` | `t/11-view.rakutest` | |
+| how the rows are shared between title, text, status line and hints | `lib/NX1/UI/Layout.rakumod` | `t/10-screen-parts.rakutest` | |
+| the title bar | `lib/NX1/UI/Title.rakumod` | `t/10-screen-parts.rakutest` | |
+| the key hints at the foot of the screen | `lib/NX1/UI/Hints.rakumod`, `lib/NX1/UI/Keymap.rakumod` | `t/10-screen-parts.rakutest` | their `hint.` words in `lib/NX1/Words/English.rakumod` |
+| the help screen | `lib/NX1/UI/Help.rakumod` | `t/10-screen-parts.rakutest`, `t/20-interface.rakutest` | |
+| the bytes a key arrives as, or a key a terminal sends differently | `lib/NX1/Terminal/Decoder.rakumod` | `t/08-decoder.rakutest` | |
+| how the terminal is taken over, drawn on, read and given back | `lib/NX1/Terminal.rakumod` | `t/40-in-a-terminal.rakutest` | the stand-in in `t/lib/NX1Test.rakumod` |
+| the version | `lib/NX1/Version.rakumod` | `t/52-meta.rakutest`, `t/30-command-line.rakutest` | `META6.json`, `CHANGES.md` |
+| how the standalone binary is built | `rakupp/build.sh` | the suite with `NX1_TEST_BIN` set | `README.md` |
+| which systems a release has a binary for, the Raku++ version they are built with, and what proves each file | `.github/workflows/binaries.yml` | the workflow's own steps | `README.md`; the compile line matches `rakupp/build.sh` |
+
+## Every module
+
+One line each: the one idea it holds.
+
+| Module | Holds |
+|---|---|
+| `bin/nx1` | the command: hands the arguments to `NX1::CLI` |
+| `lib/NX1/CLI.rakumod` | what was asked for on the command line, and what answers it |
+| `lib/NX1/CLI/Request.rakumod` | what a command line asks for: a file, a place to start, the help, the version |
+| `lib/NX1/Document.rakumod` | the file being edited: its path, line ending and encoding, read and written faithfully |
+| `lib/NX1/Document/Rescue.rakumod` | keeps unsaved text in a file of its own when nx1 has to stop |
+| `lib/NX1/Editor.rakumod` | one sitting at a text: the text, the cursor, what was cut, and every change so far |
+| `lib/NX1/Editor/Replacement.rakumod` | a walk through every match of some words, once each, replacing or passing by |
+| `lib/NX1/Jmp.rakumod` | jmp, the program nx1 hands the terminal to: which it is, whether it is here, the running of it |
+| `lib/NX1/Settings.rakumod` | every number nx1 limits itself by, and every fixed mark it draws |
+| `lib/NX1/Syntax.rakumod` | which syntax a file is written in |
+| `lib/NX1/Syntax/Ends.rakumod` | where a stretch in brackets or between two marks ends, in any language |
+| `lib/NX1/Syntax/Highlight.rakumod` | a stretch of a line that is a kind of thing, to be coloured |
+| `lib/NX1/Syntax/Highlighter.rakumod` | what to highlight in any line of a text, keeping the state each line starts in |
+| `lib/NX1/Syntax/JSON.rakumod` | reads one line of JSON for what to highlight in it |
+| `lib/NX1/Syntax/Markdown.rakumod` | reads one line of Markdown for what to highlight in it |
+| `lib/NX1/Syntax/Perl.rakumod` | reads one line of Perl for what to highlight in it |
+| `lib/NX1/Syntax/Perl/Lexicon.rakumod` | Perl's words: keywords, functions, values, quoting words, and what starts at a place |
+| `lib/NX1/Syntax/Raku.rakumod` | reads one line of Raku for what to highlight in it |
+| `lib/NX1/Syntax/Raku/Ends.rakumod` | where a quote, a double-quoted string or a regex ends in a line of Raku |
+| `lib/NX1/Syntax/Reader.rakumod` | what every reader of a line shares: the line, its states, its highlights |
+| `lib/NX1/Syntax/Raku/Lexicon.rakumod` | Raku's words: keywords, values, types, quoting words, and what starts at a place |
+| `lib/NX1/Syntax/YAML.rakumod` | reads one line of YAML for what to highlight in it |
+| `lib/NX1/Terminal.rakumod` | the terminal: taken over, drawn on, read from and given back |
+| `lib/NX1/Terminal/Decoder.rakumod` | turns the bytes a terminal sends into keys |
+| `lib/NX1/Terminal/Key.rakumod` | one press at the keyboard, by name, or a run of typed characters |
+| `lib/NX1/Text/Buffer.rakumod` | the text as its lines: text goes in and comes out at a place |
+| `lib/NX1/Text/Change.rakumod` | one change to the text, kept so it can be taken back |
+| `lib/NX1/Text/Columns.rakumod` | how wide text is on screen: tabs, wide characters, control characters |
+| `lib/NX1/Text/Completion.rakumod` | the words around the cursor that carry on from the one being typed |
+| `lib/NX1/Text/History.rakumod` | the changes in order, for undo and redo, and whether the text is saved |
+| `lib/NX1/Text/Place.rakumod` | a place in the text: a line and a column |
+| `lib/NX1/Text/Search.rakumod` | finds words in the text: the next match, and every match |
+| `lib/NX1/Text/Sections.rakumod` | the sections of a text, told by how its lines are indented |
+| `lib/NX1/Text/Span.rakumod` | a stretch of text between two places, lit up on the screen |
+| `lib/NX1/Text/Trail.rakumod` | places in the text to be worked down, walked a stop at a time |
+| `lib/NX1/UI.rakumod` | the interface: takes each key and has its deed done |
+| `lib/NX1/UI/Asker.rakumod` | asks on the status line: a line of words, or yes, no or all |
+| `lib/NX1/UI/Deeds/Completing.rakumod` | the deed that completes the word being typed, and what is on offer |
+| `lib/NX1/UI/Deeds/Files.rakumod` | the deeds on files: open, write out, save, read in |
+| `lib/NX1/UI/Deeds/Finding.rakumod` | the deeds that find: search, replace, go to line |
+| `lib/NX1/UI/Deeds/Folding.rakumod` | the deeds that fold sections away, and keep the folds true after every key |
+| `lib/NX1/UI/Deeds/Jumping.rakumod` | the deed that jumps: gives the terminal to jmp and takes it back |
+| `lib/NX1/UI/Deeds/Walking.rakumod` | the deeds that walk a trail: the next one, the one before, the other trail |
+| `lib/NX1/UI/Folds.rakumod` | the sections folded away: what each hides, and which row a line is on |
+| `lib/NX1/UI/Help.rakumod` | the help and the hints, made from the keymap |
+| `lib/NX1/UI/Hints.rakumod` | the two rows of key hints, laid out to fit the screen |
+| `lib/NX1/UI/Keymap.rakumod` | which key does what, and how a key is written |
+| `lib/NX1/UI/Keys.rakumod` | the keys waiting to be acted on, handed out one at a time |
+| `lib/NX1/UI/Layout.rakumod` | how the terminal's rows are shared out |
+| `lib/NX1/UI/Paint.rakumod` | a stretch of a row drawn in a colour, or lit up |
+| `lib/NX1/UI/Prompt.rakumod` | a question on the status line and the answer being typed |
+| `lib/NX1/UI/Row.rakumod` | one row of the text area, with its colours and its lit match |
+| `lib/NX1/UI/Screen.rakumod` | what is on show, and how it is drawn |
+| `lib/NX1/UI/Title.rakumod` | the title bar |
+| `lib/NX1/UI/View.rakumod` | the window on the text: what each row shows, following the cursor |
+| `lib/NX1/Version.rakumod` | the version |
+| `lib/NX1/Welcome.rakumod` | the welcome: what the screen shows at each moment since it began |
+| `lib/NX1/Welcome/Canvas.rakumod` | a canvas the size of the screen that text is put on in colour |
+| `lib/NX1/Welcome/Once.rakumod` | the welcome once on a machine, and how that is remembered |
+| `lib/NX1/Welcome/Player.rakumod` | plays the welcome on a terminal until a key or its end |
+| `lib/NX1/Welcome/Texticon.rakumod` | nx1's texticon: its name in block letters, the cursor that is its 1, the arrow in its x |
+| `lib/NX1/Words.rakumod` | how the code asks for one of nx1's sentences |
+| `lib/NX1/Words/English.rakumod` | nx1's sentences, in English |
+| `rakupp/build.sh` | builds the standalone `build/nx1` with Raku++ |
+
+## Seams and traps
+
+What reads this repo from outside, and what must not move without telling its reader.
+
+- The keys are nano's. People bring their hands from nano: a key nano has is not given another meaning here.
+- A file goes back to disk the way it came: its line ending (`\n` or `\r\n`) and its encoding are kept, and bytes that are not UTF-8 are never rewritten. `t/07-document.rakutest` pins this; a change to how files are read or written is a change to people's files.
+- `nx1 +<line>[,<column>] <file>` is the form other programs use to open a file at a place (it is nano's, and what jmp's editor template takes). `t/30-command-line.rakutest` pins it, with the output and exit codes of `nx1 version` and `nx1 help`.
+- nx1 runs `jmp` with no arguments and the terminal as its own, and takes leaving with exit code 0 as having gone well: anything else and nx1 waits for Enter, so that what jmp said can be read. jmp opens the file in the person's editor itself; nx1 opens nothing.
+- `META6.json` lists every module under `provides`: a module added, moved or removed changes its line there too, or zef will not install it. `t/52-meta.rakutest` checks.
+- zef installs every file in `bin/` as a Raku command. Only `bin/nx1` lives there.
+- What nx1 says on the status line is a remark, by that one name everywhere: the editor leaves a remark, the interface and the screen `remark`, and the words are `remark.<what>`.
+- Folds are the view's, not the text's: nothing about them is written to a file. The editor tells which lines each change touched (`take-line-changes`), and `lib/NX1/UI/Deeds/Folding.rakumod` takes that after every key: a change that goes round it leaves folds on the wrong lines.
+- Tab completes, and is a tab only where there is nothing to complete: Shift-Tab is always a tab. nano's own key for completing, `^]`, does the same as Tab.
+- A deed is a method's name. The keymap binds a key to it by that name, the help reads `deed.<name>` from the words, and a hint reads `hint.<name>`: rename a deed in all of them at once. The tests name any that are out of step.
+- `t/lib/NX1Test.rakumod` holds a stand-in for `NX1::Terminal`. The UI asks a terminal for `rows`, `columns`, `open`, `close`, `wait-for-enter`, `next-keys`, `show` and `redraw-everything`: a method added to one is added to the other.
+- Raku++ reads a full name such as `NX1::Settings::REVERSE` as a call when an operator follows it. Each module gives the settings it uses short names at its top, and uses those.
+- nx1 runs on Rakudo and compiles with Raku++. Run the suite under both before a release; `README.md` says how.

@@ -1,0 +1,67 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+use v6;
+use lib 'lib';
+
+use Test;
+use NX1::Terminal::Decoder;
+
+plan 34;
+
+#| the keys in some bytes, as words: a fresh decoder each time
+sub keys-in (*@bytes) {
+    return NX1::Terminal::Decoder.new.keys-in(Blob.new(@bytes)).map({ .Str }).join(' ');
+}
+
+#| the bytes of a string, where \e is Escape
+sub bytes (Str $text) { $text.encode('utf8').list }
+
+is keys-in(bytes('a')),        'text(a)',     'a letter is text';
+is keys-in(bytes('hello')),    'text(hello)', 'letters that arrive together are one key';
+is keys-in(bytes('café 中')),  'text(café 中)', 'whatever the letters';
+is keys-in(0x18),              'ctrl-x',      'a control byte is Ctrl and its letter';
+is keys-in(0x0d),              'enter',       'a carriage return is Enter';
+is keys-in(0x0a),              'enter',       'and so is a line feed, as a paste may send';
+is keys-in(0x09),              'tab',         'Tab';
+is keys-in(0x7f),              'backspace',   'Backspace';
+is keys-in(0x08),              'backspace',   'which some terminals send as Ctrl-H';
+is keys-in(0x1f),              'ctrl-_',      'Ctrl-_ (and Ctrl-/)';
+is keys-in(0x1c),              'ctrl-\\',     'Ctrl-\\';
+is keys-in(0x00),              'ctrl-space',  'Ctrl-Space';
+
+is keys-in(bytes("\e[A")),     'up',          'an arrow';
+is keys-in(bytes("\eOB")),     'down',        'an arrow as some terminals send it';
+is keys-in(bytes("\e[3~")),    'delete',      'Delete';
+is keys-in(bytes("\e[5~")),    'page-up',     'Page Up';
+is keys-in(bytes("\e[H")),     'home',        'Home';
+is keys-in(bytes("\e[1;5C")),  'ctrl-right',  'Ctrl held with an arrow';
+is keys-in(bytes("\e[1;2D")),  'shift-left',  'Shift held with an arrow';
+is keys-in(bytes("\e[3;5~")),  'ctrl-delete', 'Ctrl held with Delete';
+is keys-in(bytes("\e[15~")),   'f5',          'a function key';
+is keys-in(bytes("\eOP")),     'f1',          'F1 as some terminals send it';
+is keys-in(bytes("\e[99~")),   'unknown',     'a sequence nobody knows is named unknown';
+
+is keys-in(bytes("\eu")),      'alt-u',       'Escape then a letter is Alt and the letter';
+is keys-in(bytes("\eU")),      'alt-u',       'whichever case';
+is keys-in(bytes("\e\\")),     'alt-\\',      'Alt and a mark';
+
+is keys-in(bytes("ab\e[Acd\x18")), 'text(ab) up text(cd) ctrl-x', 'keys that arrive together are told apart';
+
+# bytes of one key can arrive in two reads
+my $decoder = NX1::Terminal::Decoder.new;
+is $decoder.keys-in(Blob.new(0xc3)).elems, 0, 'half a character waits for the rest';
+is $decoder.keys-in(Blob.new(0xa9, 0x21)).map({ .Str }).join(' '), 'text(é!)', 'and is whole when it comes';
+
+# Escape, let go, then a key is Alt held with that key: for keyboards with no Alt
+$decoder = NX1::Terminal::Decoder.new;
+is $decoder.keys-in(Blob.new(0x1b)).elems, 0, 'an Escape waits to see what follows it';
+is $decoder.settle.elems, 0, 'however long that takes';
+is $decoder.keys-in(Blob.new(0x75)).map({ .Str }).join(' '), 'alt-u', 'and then the next key is held with Alt';
+
+is keys-in(0x1b, 0x1b), 'escape', 'Escape twice is the Escape key itself';
+
+# the start of a key that never finishes is forgotten
+$decoder = NX1::Terminal::Decoder.new;
+$decoder.keys-in(Blob.new(0x1b, 0x5b, 0x31));
+$decoder.settle;
+is $decoder.keys-in(Blob.new(0x61)).map({ .Str }).join(' '), 'text(a)', 'half a sequence is forgotten once nothing more comes';

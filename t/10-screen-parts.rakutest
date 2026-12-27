@@ -1,0 +1,104 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+use v6;
+use lib 'lib';
+
+use Test;
+use NX1::Editor;
+use NX1::UI;
+use NX1::UI::Help;
+use NX1::UI::Hints;
+use NX1::UI::Keymap;
+use NX1::UI::Layout;
+use NX1::UI::Prompt;
+use NX1::UI::Title;
+
+plan 33;
+
+#| a row with its colours taken out
+sub plain (Str $row) { $row.subst(/ \e '[' <[0..9;]>* 'm' /, '', :g) }
+
+# --- how the rows are shared out
+#| the layout of a terminal this tall, and the usual width
+sub layout-of (Int $rows) {
+    return NX1::UI::Layout.new(:$rows, :columns(80));
+}
+
+my $layout = layout-of(24);
+is $layout.text-rows,      20, 'a title, a status line and two rows of hints leave the rest for the text';
+is $layout.first-text-row, 1,  'the text starts under the title';
+is $layout.status-row,     21, 'the status line is under the text';
+
+$layout = layout-of(6);
+is $layout.hint-rows, 0, 'a short terminal drops the hints';
+is $layout.text-rows, 4, 'and keeps the text';
+is layout-of(1).text-rows, 1, 'there is always a row of text';
+
+# --- the title bar
+#| a title bar for a file, as nx1 1 would draw it
+sub title-for (Str $name, Bool :$is-changed = False, Int :$columns = 60) {
+    return title-bar(
+        program      => 'nx1 1',
+        name         => $name,
+        changed-word => 'Modified',
+        is-changed   => $is-changed,
+        columns      => $columns,
+    );
+}
+
+my $title = title-for('notes.txt', is-changed => True);
+is plain($title).chars, 60, 'the title bar is as wide as the screen';
+ok plain($title).starts-with('  nx1 1'), 'it starts with the program';
+ok plain($title).contains('notes.txt'), 'names the file';
+ok plain($title).ends-with('Modified  '), 'and says when the text has changed';
+
+my $unchanged = title-for('notes.txt');
+nok plain($unchanged).contains('Modified'), 'and not when it has not';
+is plain($unchanged).index('notes.txt'), plain($title).index('notes.txt'), 'the name stays where it is either way';
+
+my $long = title-for('/a/very/long/path/to/some/file/called/notes.txt', columns => 40);
+is plain($long).chars, 40, 'a long name does not widen the bar';
+ok plain($long).contains('...'), 'it is shortened';
+ok plain($long).contains('notes.txt'), 'keeping its end';
+
+# --- the key hints
+my @hints = hints-for(editing-hints());
+is @hints.elems, 12, 'twelve hints under the text';
+is @hints[0].key, '^G', 'a hint has the label of its first key';
+is @hints[0].value, 'Help', 'and a word for what it does';
+
+my @rows = hint-rows(@hints, 80);
+is @rows.elems, 2, 'the hints make two rows';
+is plain(@rows[0]).chars, 78, 'each row fits the screen';
+ok plain(@rows[0]).starts-with('^G Help'), 'the first row starts with the first hint';
+ok plain(@rows[1]).starts-with('^X Exit'), 'and the second with the one under it';
+ok plain(@rows[0]).contains('M-. Next One'), 'a wide screen shows every hint';
+nok plain(hint-rows(@hints, 40)[0]).contains('M-. Next One'), 'a narrow one shows as many as fit';
+
+# --- key labels and the help
+is label-for('ctrl-x'),   '^X',   'Ctrl-X is written ^X';
+is label-for('alt-u'),    'M-U',  'Alt-U is written M-U';
+is label-for('page-up'),  'PgUp', 'a named key has a short label';
+is label-for('ctrl-left'), '^Left', 'Ctrl with a named key';
+is deed-for('ctrl-k'), 'cut-line', 'a key has its deed';
+is deed-for('ctrl-t'), '', 'or none';
+
+my @help = help-lines();
+ok @help.first({ .contains('^K') and .contains('Cut the line') }), 'the help lists each deed with its keys';
+
+# every deed a key is bound to is something the editor or the interface can do
+my $ui = NX1::UI.new(terminal => Any);
+my @impossible = all-deeds().grep({ not $ui.can-do($_) });
+is @impossible.join(' '), '', 'every deed bound to a key can be done';
+
+# --- the question on the status line
+my $prompt = NX1::UI::Prompt.new(
+    question => 'File:',
+    answer   => 'notes',
+);
+$prompt.type('.txt');
+$prompt.move-to-line-start;
+$prompt.erase-after;
+$prompt.move-right;
+$prompt.type('X');
+is $prompt.line, 'File: oXtes.txt', 'an answer is typed and edited where the cursor is';

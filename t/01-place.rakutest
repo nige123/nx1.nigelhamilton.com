@@ -1,0 +1,35 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+use v6;
+use lib 'lib';
+
+use Test;
+use NX1::Text::Place;
+use NX1::Text::Span;
+
+plan 17;
+
+my constant Place = NX1::Text::Place;
+
+my $place = Place.at(2, 5);
+is $place.line,   2, 'a place has a line';
+is $place.column, 5, 'and a column';
+is $place.Str, '3:6', 'a person reads it counted from 1';
+
+ok Place.at(1, 9).is-before(Place.at(2, 0)), 'an earlier line comes before';
+ok Place.at(2, 4).is-before(Place.at(2, 5)), 'an earlier column of the same line comes before';
+nok Place.at(2, 5).is-before(Place.at(2, 5)), 'a place is not before itself';
+nok Place.at(3, 0).is-before(Place.at(2, 9)), 'a later line does not come before';
+ok Place.at(2, 5).is-at(Place.at(2, 5)), 'two places can be the same place';
+nok Place.at(2, 5).is-at(Place.at(2, 6)), 'or not';
+
+is Place.named-by('12').Str,     '12:1', 'a line number names the start of that line';
+is Place.named-by('12,5').Str,   '12:5', 'a line and a column, with a comma';
+is Place.named-by(' 12  5 ').Str, '12:5', 'or with spaces';
+is Place.named-by('0').Str,      '1:1',  'line 0 is the first line';
+nok Place.named-by('twelve').defined, 'words that are not numbers name no place';
+nok Place.named-by('').defined, 'nor does nothing at all';
+
+my $span = NX1::Text::Span.along(Place.at(4, 3), 5);
+ok $span.touches(4), 'a span touches its own line';
+is ($span.first-column-on(4), $span.last-column-on(4, 20)), (3, 8), 'and covers its columns of it';

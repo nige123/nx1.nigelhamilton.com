@@ -1,0 +1,57 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+#| Completion: the word being typed, and the words around it that carry on
+#| from it.
+
+use v6;
+use lib 'lib';
+
+use Test;
+use NX1::Text::Buffer;
+use NX1::Text::Completion;
+use NX1::Text::Place;
+
+plan 15;
+
+my constant Place = NX1::Text::Place;
+
+my @lines =
+    'sub find-next ($needle) {',
+    '    my $found = fi',
+    '    return finder($needle);',
+    "it's a fine don't",
+    'f',
+    'find-',
+    "don'";
+my $buffer = NX1::Text::Buffer.new(:@lines);
+
+# --- the stem
+
+is stem-before($buffer, Place.at(1, 18)), 'fi', 'the stem is the start of a word, just before the cursor';
+is stem-before($buffer, Place.at(5, 5)), 'find-', 'a name in kebab-case is one word, hyphen and all';
+is stem-before($buffer, Place.at(6, 4)), "don'", "and so is a word with an apostrophe";
+is stem-before($buffer, Place.at(0, 6)), '', 'inside a word there is no stem: the word is not being typed';
+is stem-before($buffer, Place.at(4, 1)), '', 'one letter is too little to go on';
+is stem-before($buffer, Place.at(1, 4)), '', 'and after a space there is no word at all';
+
+# --- what carries on from it
+
+is completions-at($buffer, Place.at(1, 18)).join(' '), 'find-next finder fine find', 'the words that carry on from the stem, the nearest line first';
+is first-completion-at($buffer, Place.at(1, 18)), 'find-next', 'the first of them is the one on offer';
+is completions-at($buffer, Place.at(5, 5)).join(' '), 'find-next', 'a stem that ends in a hyphen is carried on';
+is completions-at($buffer, Place.at(4, 1)).elems, 0, 'no stem, no completions';
+is first-completion-at($buffer, Place.at(4, 1)), '', 'and nothing on offer';
+
+my $alone = NX1::Text::Buffer.new(lines => ('unique',));
+is completions-at($alone, Place.at(0, 6)).elems, 0, 'a word is not completed with itself';
+
+my $twice = NX1::Text::Buffer.new(lines => ('token token tokens', 'to'));
+is completions-at($twice, Place.at(1, 2)).join(' '), 'token tokens', 'a word that is there twice is offered once';
+
+my $cased = NX1::Text::Buffer.new(lines => ('Token', 'to'));
+is completions-at($cased, Place.at(1, 2)).elems, 0, 'capitals are told apart: a name is completed as it is written';
+
+my @many = (^5000).map({ 'line ' ~ $_ });
+@many[0] = 'faraway';
+my $long = NX1::Text::Buffer.new(lines => @many);
+is first-completion-at($long, Place.at(4999, 0)), '', 'words are looked for around the cursor, not through the whole of a long text';

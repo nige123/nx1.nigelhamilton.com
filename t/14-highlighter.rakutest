@@ -1,0 +1,74 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+#| The highlighter: which files it reads as Raku, and how it keeps up with
+#| a text as it changes.
+
+use v6;
+use lib 'lib';
+
+use Test;
+use NX1::Syntax;
+use NX1::Syntax::Highlighter;
+use NX1::Text::Buffer;
+use NX1::Text::Place;
+
+plan 26;
+
+my constant Place = NX1::Text::Place;
+
+# --- which files are Raku
+
+is syntax-of('lib/NX1/UI.rakumod', ('',)), 'raku', 'a module is Raku by its name';
+is syntax-of('t/00-load.rakutest', ('',)), 'raku', 'and so is a test';
+is syntax-of('SCRIPT.RAKU', ('',)), 'raku', 'whatever its case';
+is syntax-of('bin/nx1', ('#!/usr/bin/env raku', 'say 1')), 'raku', 'a script says so on its first line';
+is syntax-of('t/meta.t', ('# a test', '', 'use v6;')), 'raku', 'and a test called .t by use v6';
+is syntax-of('notes.txt', ('raku is a language',)), '', 'a text file has no syntax';
+is syntax-of('', ('',)), '', 'nor has a buffer with no name';
+
+# --- and which are the other languages
+
+is syntax-of('script.pl', ('use strict;',)), 'perl', 'a Perl script is Perl by its name';
+is syntax-of('lib/My/Module.pm', ('package My::Module;',)), 'perl', 'and so is a module';
+is syntax-of('bin/tool', ('#!/usr/bin/perl', 'use strict;')), 'perl', 'a script says so on its first line';
+is syntax-of('t/basic.t', ('use Test::More;',)), 'perl', 'a test called .t that does not say use v6 is Perl';
+is syntax-of('META6.json', ('{',)), 'json', 'JSON by its name';
+is syntax-of('README.md', ('# nx1', 'use v6 to run it')), 'markdown', 'Markdown by its name, whatever it says inside';
+is syntax-of('.github/workflows/ci.yml', ('name: ci',)), 'yaml', 'YAML by its name';
+is syntax-of('config.yaml', ('a: 1',)), 'yaml', 'either way it is spelled';
+
+# --- keeping up with the text
+
+my @lines = 'my $x = 1;', '=begin pod', 'words', '=end pod', 'my $y = 2;';
+my $buffer      = NX1::Text::Buffer.new(:@lines);
+my $highlighter = NX1::Syntax::Highlighter.new;
+
+#| the kinds highlighted in a line
+sub kinds-in (Int $line --> Str) {
+    return $highlighter.highlights-of($buffer, $line).map({ .kind }).join(' ');
+}
+
+is kinds-in(0), '', 'with no syntax, nothing is highlighted';
+
+$highlighter.read-as('raku');
+is kinds-in(0), 'keyword value', 'read as Raku, a line of code is highlighted';
+is kinds-in(2), 'pod', 'a line inside a pod block is pod';
+is kinds-in(4), 'keyword value', 'and the code after the block is code';
+
+$buffer.remove(Place.at(1, 0), Place.at(1, 10));
+is kinds-in(2), '', 'when the line that opened the block goes, the lines below are read again';
+
+$buffer.insert(Place.at(1, 0), '=begin pod');
+is kinds-in(2), 'pod', 'and again when it comes back';
+
+is kinds-in(4), 'keyword value', 'a line below a change is asked about once the change is known';
+$buffer.insert(Place.at(4, 0), '# ');
+is kinds-in(4), 'comment', 'a line that changes is read again';
+
+$highlighter.read-as('markdown');
+is kinds-in(4), 'heading', 'read as another syntax, the same line is read that syntax\'s way';
+$highlighter.read-as('perl');
+is kinds-in(3), 'pod', 'and the states of the lines above are worked out again';
+
+$highlighter.read-as('');
+is kinds-in(4), '', 'with the syntax taken away, nothing is highlighted';

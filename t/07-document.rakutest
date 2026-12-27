@@ -1,0 +1,96 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+use v6;
+use lib 'lib';
+use lib 't/lib';
+
+use Test;
+use NX1::Document;
+use NX1Test;
+
+plan 32;
+
+sub bytes-of (*@bytes) { Blob.new(@bytes) }
+
+#| read some bytes and write them straight back: are they the same bytes?
+sub comes-back-the-same (Blob $bytes --> Bool) {
+    my $document = NX1::Document.new;
+    my @lines    = $document.lines-in($bytes).list;
+    return $document.bytes-of(@lines).list eqv $bytes.list;
+}
+
+# --- lines and how they end
+my $document = NX1::Document.new;
+is $document.lines-in("one\ntwo\n".encode).join('|'), 'one|two|', 'a file is its lines, and the empty line after its last break';
+is $document.line-ending, "\n", 'lines that end the Unix way';
+is $document.count-of(('one', 'two', '')), 2, 'that last empty line is not counted';
+
+is $document.lines-in("one\r\ntwo\r\n".encode).join('|'), 'one|two|', 'a file from Windows splits the same';
+is $document.line-ending, "\r\n", 'and its ending is remembered';
+is $document.bytes-of(('one', 'two', '')).decode, "one\r\ntwo\r\n", 'and written back';
+
+is $document.lines-in(''.encode).elems, 1, 'an empty file is one empty line';
+is $document.bytes-of(('',)).bytes, 0, 'and an empty buffer is an empty file';
+
+$document = NX1::Document.new;
+is $document.bytes-of(('one', 'two')).decode, "one\ntwo\n", 'a last line with words on it gets its line break';
+
+ok comes-back-the-same("plain\nlines\n".encode),          'a Unix file comes back byte for byte';
+ok comes-back-the-same("dos\r\nlines\r\n".encode),        'so does a Windows one';
+ok comes-back-the-same("mixed\r\nendings\nhere\n".encode), 'and one with both endings';
+ok comes-back-the-same("caf\xe9 na\xefve \x[4e2d]\n".encode), 'and UTF-8';
+
+# --- bytes that are not UTF-8
+$document = NX1::Document.new;
+my $latin1 = bytes-of(0x63, 0x61, 0x66, 0xe9, 0x0a);     # "café\n" in Latin-1
+is $document.lines-in($latin1)[0].chars, 4, 'bytes that are not UTF-8 are read a character a byte';
+is $document.encoding, 'latin1', 'and the file is known not to be UTF-8';
+ok comes-back-the-same($latin1), 'so it goes back byte for byte';
+dies-ok { $document.bytes-of(("\x[4e2d]",)) }, 'a character with no byte in such a file is not written';
+
+# --- accents written as letter-then-accent
+$document = NX1::Document.new;
+$document.lines-in(bytes-of(0x65, 0xcc, 0x81, 0x0a));    # e, then a combining acute
+ok $document.was-recomposed, 'a file whose accents will be written differently says so';
+$document.lines-in("plain\n".encode);
+nok $document.was-recomposed, 'and one that will not, does not';
+
+# --- reading and writing real files
+my $folder = scratch-folder();
+my $path   = $folder.add('notes.txt').Str;
+
+$document = NX1::Document.new(:$path);
+nok $document.is-on-disk, 'a file not yet written is not on disk';
+is $document.write-to($path, ('one', 'two', '')), 2, 'writing says how many lines';
+ok $document.is-on-disk, 'now it is there';
+is $document.read.join('|'), 'one|two|', 'and reads back';
+
+my $other = $folder.add('other.txt').Str;
+$document.write-to($other, ('x',));
+is $document.path, $other, 'writing to another name takes that name';
+
+throws-like { NX1::Document.new(path => $folder.Str).read }, Exception,
+    message => /'is a directory'/, 'a directory cannot be read as a file';
+throws-like { NX1::Document.new(:$path).write-to($folder.add('no/such/folder/x').Str, ('x',)) }, Exception,
+    message => /'Cannot write'/, 'a file that cannot be written says so';
+
+# --- noticing that something else has changed the file
+my $watched = $folder.add('watched.txt').Str;
+my $watcher = NX1::Document.new(path => $watched);
+nok $watcher.has-changed-on-disk, 'a file that is not there yet has not changed';
+
+$watched.IO.spurt("one\n");
+ok $watcher.has-changed-on-disk, 'a file that has appeared has changed';
+
+$watcher.read;
+nok $watcher.has-changed-on-disk, 'a file just read has not changed';
+
+$watched.IO.spurt("one\ntwo\n");
+ok $watcher.has-changed-on-disk, 'a file written by something else has changed';
+
+$watcher.write-to($watched, ('mine',));
+nok $watcher.has-changed-on-disk, 'a file nx1 has just written has not changed';
+
+is path-meant-by('~/notes'), $*HOME.add('notes').Str, 'a path that starts with ~ is in the home folder';
+
+remove-folder($folder);

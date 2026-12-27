@@ -1,0 +1,154 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+# The real nx1 in a real (pseudo) terminal: keys go in as bytes, and the
+# file on disk is what comes out. The `script` command from util-linux
+# supplies the terminal; where it is absent these tests are skipped.
+use v6;
+use lib 'lib';
+use lib 't/lib';
+
+use Test;
+use NX1Test;
+
+plan 14;
+
+#| is the `script` command here the util-linux one, whose flags these tests use?
+sub have-script (--> Bool) {
+    my $asked = try run 'script', '--version', :out, :err;
+    return False without $asked;
+    return $asked.out.slurp(:close).contains('util-linux');
+}
+
+unless have-script() {
+    skip-rest 'no util-linux `script` command to supply a terminal';
+    exit;
+}
+
+my $repo    = $*PROGRAM.parent.parent;
+my $command = %*ENV<NX1_TEST_BIN> // "{$*EXECUTABLE} -I{$repo.add('lib')} {$repo.add('bin/nx1')}";
+my $folder  = scratch-folder();
+
+# a nx1 that never leaves must not hang the suite: each run is given this many seconds
+my constant TIME-LIMIT = '30';
+
+# These runs keep nx1's state in the scratch folder, never in the person's
+# own: a test must not use up their first welcome. A machine that has been
+# welcomed has this file; one that has not is a folder without it.
+my $welcomed = $folder.add('welcomed-state');
+$welcomed.add('nx1').mkdir;
+$welcomed.add('nx1').add('welcomed').spurt("in a test\n");
+my $unwelcomed = $folder.add('fresh-state');
+
+#| Start nx1 inside a terminal, as a shell would, with its state in a
+#| folder. Motion is off, so that a welcome is all there in its first frame.
+sub start-in-a-terminal (Str $arguments, IO::Path $state) {
+    my $in-a-shell = "env XDG_STATE_HOME=$state NX1_MOTION=off $command $arguments";
+    return run 'timeout', TIME-LIMIT, 'script', '-qec', $in-a-shell, '/dev/null', :in, :out, :err;
+}
+
+#| wait for nx1 to finish; what it drew, and how it left
+sub finish ($ran) {
+    $ran.in.close;
+    my $drawn = $ran.out.slurp(:close);
+    $ran.err.slurp(:close);
+    return ($drawn, $ran.exitcode);
+}
+
+#| run nx1 on a file inside a terminal, sending it some keys as bytes
+sub nx1-in-a-terminal (Str $arguments, Str $keys --> Int) {
+    my $ran = start-in-a-terminal($arguments, $welcomed);
+    $ran.in.print($keys);
+    return finish($ran)[1];
+}
+
+#| wait, for a few seconds at most, until a file is there
+sub wait-for (IO::Path $file) {
+    for ^100 {
+        last if $file.e;
+        sleep 0.1;
+    }
+}
+
+# the bytes a terminal sends for each key (RETURN, not ENTER: Raku keeps that word for itself)
+my constant CTRL-O     = "\x[0f]";     # write out
+my constant CTRL-X     = "\x[18]";     # exit
+my constant CTRL-K     = "\x[0b]";     # cut the line
+my constant RETURN     = "\r";
+my constant DOWN-ARROW = "\e[B";
+my constant ALT-J      = "\ej";        # jump with jmp
+
+my $new = $folder.add('new.txt').Str;
+is nx1-in-a-terminal($new, 'hello' ~ RETURN ~ 'world' ~ CTRL-O ~ RETURN ~ CTRL-X), 0, 'nx1 runs in a terminal and leaves cleanly';
+is $new.IO.slurp, "hello\nworld\n", 'what was typed is in the file';
+
+my $old = $folder.add('old.txt').Str;
+$old.IO.spurt("one\ntwo\nthree\n");
+nx1-in-a-terminal($old, DOWN-ARROW ~ CTRL-K ~ 'café ' ~ CTRL-O ~ RETURN ~ CTRL-X);
+is $old.IO.slurp, "one\ncafé three\n", 'an arrow, a cut and an accent all arrive as the keys they are';
+
+nx1-in-a-terminal($old, 'unsaved' ~ CTRL-X ~ 'n');
+is $old.IO.slurp, "one\ncafé three\n", 'answering no on the way out leaves the file as it was';
+
+# --- as jmp calls an editor: +<line> and the file's name in double quotes
+my $spaced = $folder.add('two words.txt').Str;
+$spaced.IO.spurt("one\ntwo\nthree\n");
+nx1-in-a-terminal('+2 "' ~ $spaced ~ '"', 'X' ~ CTRL-O ~ RETURN ~ CTRL-X);
+is $spaced.IO.slurp, "one\nXtwo\nthree\n", 'nx1 opens at the line jmp names, in a file whose name has a space';
+
+# --- the first run on a machine: the welcome plays, a key ends it, and then nx1 edits
+my $first = $folder.add('first.txt').Str;
+my $ran   = start-in-a-terminal($first, $unwelcomed);
+$ran.in.print(' ');                                             # the key that ends the welcome
+$ran.in.flush;
+wait-for($unwelcomed.add('nx1').add('welcomed'));
+sleep 1;                                                        # the welcome has taken its key by now
+$ran.in.print('hello' ~ CTRL-O ~ RETURN ~ CTRL-X);
+my ($drawn, $exit) = finish($ran);
+
+ok $drawn.contains('Press any key to start'), 'the first run plays the welcome';
+ok $unwelcomed.add('nx1').add('welcomed').e, 'and remembers that it has';
+is $first.IO.slurp, "hello\n", 'the key that ends the welcome is not typed into the text';
+is $exit, 0, 'and nx1 leaves cleanly afterwards';
+
+# --- jumping: jmp has the terminal for a while, and then nx1 has it back
+#| a stand-in for jmp: it says something, leaves a file to show it ran, and leaves
+sub stand-in-jmp (Str $name, Str $says, Int $exit-code) {
+    my $script = $folder.add($name);
+    $script.spurt("#!/bin/sh\necho $says\ntouch '{$script}.ran'\nexit $exit-code\n");
+    $script.chmod(0o755);
+    return $script;
+}
+
+my $jmp    = stand-in-jmp('jmp-works', 'IN-JMP', 0);
+my $jumped = $folder.add('jumped.txt').Str;
+%*ENV<NX1_JMP> = $jmp.Str;
+$ran = start-in-a-terminal($jumped, $welcomed);
+$ran.in.print(ALT-J);
+$ran.in.flush;
+wait-for("{$jmp}.ran".IO);
+sleep 1;                                                        # nx1 has the terminal back by now
+$ran.in.print('back' ~ CTRL-O ~ RETURN ~ CTRL-X);
+($drawn, $exit) = finish($ran);
+
+ok $drawn.contains('IN-JMP'), 'the key to jump gives jmp the terminal';
+is $jumped.IO.slurp, "back\n", 'and nx1 takes keys again once jmp has left';
+is $exit, 0, 'and still leaves cleanly';
+
+$jmp = stand-in-jmp('jmp-fails', 'JMP-SAYS-WHY', 3);
+%*ENV<NX1_JMP> = $jmp.Str;
+$ran = start-in-a-terminal($jumped, $welcomed);
+$ran.in.print(ALT-J);
+$ran.in.flush;
+wait-for("{$jmp}.ran".IO);
+sleep 1;                                                        # nx1 is waiting for Enter by now
+$ran.in.print(RETURN);
+$ran.in.flush;
+sleep 1;
+$ran.in.print('and ' ~ CTRL-O ~ RETURN ~ CTRL-X);
+($drawn, $exit) = finish($ran);
+
+ok $drawn.contains('Press Enter to go back to nx1'), 'a jmp that stopped early is left on show until Enter';
+is $jumped.IO.slurp, "and back\n", 'and then nx1 carries on';
+%*ENV<NX1_JMP>:delete;
+
+remove-folder($folder);

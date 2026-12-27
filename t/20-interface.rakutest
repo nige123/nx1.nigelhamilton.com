@@ -1,0 +1,433 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+# The whole interface, run on scripts of keys with a stand-in terminal:
+# what a person would press, and what they would then see and find on disk.
+use v6;
+use lib 'lib';
+use lib 't/lib';
+
+use Test;
+use NX1::Settings;
+use NX1::UI;
+use NX1Test;
+
+plan 106;
+
+my $folder = scratch-folder();
+
+#| the path of a file in the scratch folder, written with some text if given
+sub file (Str $name, $text?) {
+    my $path = $folder.add($name);
+    $path.spurt($text) with $text;
+    return $path.Str;
+}
+
+# --- a new buffer, typed into and written out
+{
+    my $path = file('new.txt');
+    my ($ui, $terminal) = edit-with((
+        |type('hello'), |press('enter'), |type('world'),
+        |press('ctrl-o'), |type($path), |press('enter'),
+        |press('ctrl-x'),
+    ));
+    is $path.IO.slurp, "hello\nworld\n", 'typing and writing out makes the file';
+    is $ui.document.path, $path, 'and the buffer takes the name it was written to';
+    nok $terminal.is-open, 'leaving gives the terminal back';
+}
+
+# --- what the screen shows
+{
+    my $path = file('shown.txt', "first\nsecond\n");
+    my ($ui, $terminal) = edit-with((|press('down'), |type('X'), |press('ctrl-c', 'ctrl-x'), |type('n')), :$path);
+    my @screen = $terminal.screen-before(1);        # the last screen is the question on the way out
+    is @screen.elems, 24, 'the screen is drawn in full';
+    ok @screen[0].starts-with('  nx1 '), 'the title bar is at the top';
+    ok @screen[0].contains('shown.txt'), 'and names the file';
+    ok @screen[0].contains('Modified'), 'and says the text has changed';
+    is @screen[1], 'first', 'the text is under it';
+    is @screen[2], 'Xsecond', 'with what was typed';
+    ok @screen[22].starts-with('^G Help'), 'the key hints are at the foot';
+    is $path.IO.slurp, "first\nsecond\n", 'answering no on the way out leaves the file as it was';
+}
+
+# --- opening
+{
+    my ($ui, $terminal) = edit-with((|press('ctrl-l', 'ctrl-x'),), path => file('three.txt', "a\nb\nc\n"));
+    is $ui.editor.buffer.line-count, 4, 'a file is read into the buffer';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-x'),), path => file('not-there-yet.txt'));
+    is $ui.document.path, file('not-there-yet.txt'), 'a file not there yet keeps its name for when it is written';
+
+    ($ui, $terminal) = edit-with((|type('x'), |press('ctrl-x'), |type('n')), path => $folder.Str);
+    is $ui.document.path, '', 'a folder cannot be edited: the buffer has no name';
+}
+
+# --- the status line speaks
+{
+    my $path = file('status.txt', "one\ntwo\n");
+    my ($ui, $terminal) = edit-with((|press('ctrl-t'), |press('resize'), |press('ctrl-x')), :$path);
+    # the last screen drawn is the one after ctrl-t, before ctrl-x was read
+    ok $terminal.status-line.contains('^T does nothing here'), 'a key with no deed says so';
+}
+
+# --- leaving with changes
+{
+    my $path = file('leave.txt', "old\n");
+    edit-with((|type('new '), |press('ctrl-x'), |type('y'), |press('enter')), :$path);
+    is $path.IO.slurp, "new old\n", 'yes on the way out saves under the same name';
+
+    my ($ui, $terminal) = edit-with((|type('more '), |press('ctrl-x', 'ctrl-c', 'ctrl-x'), |type('n')), :$path);
+    is $path.IO.slurp, "new old\n", 'cancelling the question stays in nx1; no then leaves without saving';
+
+    edit-with((|type('saved '), |press('ctrl-s', 'ctrl-x')), :$path);
+    is $path.IO.slurp, "saved new old\n", 'Ctrl-S saves without asking, and then there is nothing to ask on the way out';
+}
+
+# --- writing over another file is asked about
+{
+    my $mine   = file('mine.txt', "mine\n");
+    my $theirs = file('theirs.txt', "theirs\n");
+
+    edit-with((
+        |press('ctrl-o', 'ctrl-a'), |press('ctrl-d' xx $mine.chars), |type($theirs), |press('enter'),
+        |type('n'), |press('ctrl-x'),
+    ), path => $mine);
+    is $theirs.IO.slurp, "theirs\n", 'no to writing over another file leaves it alone';
+
+    edit-with((
+        |press('ctrl-o', 'ctrl-a'), |press('ctrl-d' xx $mine.chars), |type($theirs), |press('enter'),
+        |type('y'), |press('ctrl-x'),
+    ), path => $mine);
+    is $theirs.IO.slurp, "mine\n", 'yes writes over it';
+}
+
+# --- a file that cannot be written
+{
+    my ($ui, $terminal) = edit-with((
+        |type('x'), |press('ctrl-o'), |type($folder.add('no/such/folder/x.txt').Str), |press('enter'),
+        |press('resize', 'ctrl-x'), |type('n'),
+    ));
+    ok $ui.editor.has-unsaved-changes, 'a failed write leaves the text still to be saved';
+}
+
+# --- searching
+{
+    my $path = file('search.txt', "the cat\nsat on\nthe cat mat\n");
+    my ($ui, $terminal) = edit-with((|press('ctrl-w'), |type('CAT'), |press('enter', 'ctrl-x')), :$path);
+    is $ui.editor.cursor.Str, '1:5', 'a search goes to the first match after the cursor';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-w'), |type('cat'), |press('enter', 'alt-w', 'ctrl-x')), :$path);
+    is $ui.editor.cursor.Str, '3:5', 'M-W goes to the next';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-w'), |type('cat'), |press('enter', 'alt-w', 'alt-w', 'ctrl-x')), :$path);
+    is $ui.editor.cursor.Str, '1:5', 'and round to the first again';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-w'), |type('cat'), |press('enter', 'ctrl-w', 'enter', 'ctrl-x')), :$path);
+    is $ui.editor.cursor.Str, '3:5', 'Enter alone at the question looks for the last thing again';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-w'), |type('cat'), |press('enter', 'alt-q', 'ctrl-x')), :$path);
+    is $ui.editor.cursor.Str, '3:5', 'M-Q goes to the match before, round the top';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-w'), |type('dog'), |press('enter', 'resize', 'ctrl-x')), :$path);
+    is $ui.editor.cursor.Str, '1:1', 'a search that finds nothing leaves the cursor where it was';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-w'), |type('cat'), |press('ctrl-c', 'ctrl-x')), :$path);
+    is $ui.editor.cursor.Str, '1:1', 'a search can be cancelled';
+}
+
+# --- the next one
+{
+    my $path = file('next.txt', "the cat\nsat on\nthe cat mat\na cat\n");
+    my ($ui, $terminal) = edit-with((|press('ctrl-w'), |type('cat'), |press('enter', 'alt-.', 'ctrl-x')), :$path);
+    is $ui.editor.cursor.Str, '3:5', 'after a search, M-. goes on to the next match';
+    ok $terminal.status-line.contains('match 2 of 3 · next: line 4'), 'and the status line says which it is and where the next one is';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-w'), |type('cat'), |press('enter', 'alt-.', 'f8', 'ctrl-x')), :$path);
+    ok $terminal.status-line.contains('match 3 of 3, the last · next: round to line 1'), 'at the last one it says the next is round at the top';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-w'), |type('cat'), |press('enter', 'alt-,', 'ctrl-x')), :$path);
+    is $ui.editor.cursor.Str, '4:3', 'M-, goes back to the one before, round the top';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-w'), |type('mat'), |press('enter', 'alt-.', 'ctrl-x')), :$path);
+    ok $terminal.status-line.contains('This is the only occurrence'), 'a lone match is said to be the only one';
+
+    ($ui, $terminal) = edit-with((|press('alt-.', 'ctrl-x'),), :$path);
+    ok $terminal.status-line.contains('Nothing has been changed yet'), 'with nothing searched for and nothing changed, there is no next one';
+
+    my @changes = (|type('A'), |press('down', 'down'), |type('B'), |press('down'), |type('C'));
+    ($ui, $terminal) = edit-with((|@changes, |press('alt-.', 'ctrl-x'), |type('n')), :$path);
+    is $ui.editor.cursor.Str, '1:2', 'with nothing searched for, M-. goes round the places changed';
+    ok $terminal.screen-before(1)[21].contains('change 1 of 3 · next: line 3'), 'and says which change it is';
+
+    ($ui, $terminal) = edit-with((|@changes, |press('alt-,', 'alt-,', 'ctrl-x'), |type('n')), :$path);
+    is $ui.editor.cursor.Str, '1:2', 'M-, goes back through them';
+
+    my @searched = (|@changes, |press('ctrl-w'), |type('cat'), |press('enter'));
+    ($ui, $terminal) = edit-with((|@searched, |press('alt-t', 'alt-.', 'ctrl-x'), |type('n')), :$path);
+    ok $terminal.screen-before(1)[21].contains('change '), 'M-T puts the matches down and takes up the changes';
+    ($ui, $terminal) = edit-with((|@searched, |press('alt-t', 'ctrl-x'), |type('n')), :$path);
+    ok $terminal.screen-before(1)[21].contains('Next one: the 3 places changed'), 'and says which trail is in hand';
+
+    ($ui, $terminal) = edit-with((|press('alt-t', 'ctrl-x'),), :$path);
+    ok $terminal.status-line.contains('Only your changes to walk'), 'before any search there is only the one trail';
+}
+
+# --- completing
+{
+    my constant OFFERED = NX1::Settings::OFFERED;
+    my constant PLAIN   = NX1::Settings::PLAIN;
+
+    my $path = file('complete.txt', "\ntoken tokeniser\n");
+    my ($ui, $terminal) = edit-with((|type('to'), |press('tab', 'ctrl-x'), |type('n')), :$path);
+    is $ui.editor.buffer.line(0), 'token', 'Tab completes the word being typed with one from the text';
+    ok $terminal.screen-before(1)[21].contains('token · 1 of 2 · Tab for the next one'), 'and says there are more';
+
+    ($ui, $terminal) = edit-with((|type('to'), |press('tab', 'tab', 'ctrl-x'), |type('n')), :$path);
+    is $ui.editor.buffer.line(0), 'tokeniser', 'Tab again swaps it for the next one';
+
+    ($ui, $terminal) = edit-with((|type('to'), |press('ctrl-]', 'tab', 'tab', 'ctrl-x'), |type('n')), :$path);
+    is $ui.editor.buffer.line(0), 'to', 'after the last comes the word as it was typed';
+
+    ($ui, $terminal) = edit-with((|type('zz'), |press('tab', 'ctrl-x'), |type('n')), :$path);
+    is $ui.editor.buffer.line(0), "zz\t", 'where there is nothing to complete, Tab is a tab';
+
+    ($ui, $terminal) = edit-with((|type('to'), |press('shift-tab', 'ctrl-x'), |type('n')), :$path);
+    is $ui.editor.buffer.line(0), "to\t", 'and Shift-Tab is a tab whatever is on offer';
+
+    ($ui, $terminal) = edit-with((|type('to'), |press('ctrl-x'), |type('n')), :$path);
+    is $terminal.drawing-before(1)[1], 'to' ~ OFFERED ~ 'ken' ~ PLAIN, 'while a word is typed, the rest of the first completion is on offer';
+
+    ($ui, $terminal) = edit-with((|type('to'), |press('left', 'right', 'ctrl-x'), |type('n')), :$path);
+    is $terminal.drawing-before(1)[1], 'to', 'nothing is on offer once the cursor has moved';
+
+    ($ui, $terminal) = edit-with((|type('to'), |press('ctrl-x'), |type('n')), :$path, uses-colour => False);
+    is $terminal.drawing-before(1)[1], 'to', 'nor where colour is not wanted';
+}
+
+# --- folding
+{
+    my $path = file('fold.raku', "sub a \{\n    one;\n    two;\n\}\nsub b \{\n    three;\n\}\n");
+    my ($ui, $terminal) = edit-with((|press('alt-f', 'ctrl-x'),), :$path, uses-colour => False);
+    is $terminal.screen[1], 'sub a {  ··· 2 lines', 'M-F folds away the section the cursor\'s line opens';
+    is $terminal.screen[2], '}', 'and the lines after it move up';
+    ok $terminal.status-line.contains('Folded 2 lines away'), 'the status line says how much went';
+
+    ($ui, $terminal) = edit-with((|press('down', 'down', 'alt-f', 'ctrl-x'),), :$path, uses-colour => False);
+    is $ui.editor.cursor.Str, '1:1', 'inside a section, M-F folds the section and the cursor goes to its first line';
+
+    ($ui, $terminal) = edit-with((|press('alt-f', 'alt-f', 'ctrl-x'),), :$path, uses-colour => False);
+    is $terminal.screen[2], '    one;', 'M-F on a folded line opens it again';
+
+    ($ui, $terminal) = edit-with((|press('alt-f', 'down', 'ctrl-x'),), :$path);
+    is $ui.editor.cursor.Str, '4:1', 'moving down steps over a fold';
+    ($ui, $terminal) = edit-with((|press('alt-f', 'down', 'up', 'ctrl-x'),), :$path);
+    is $ui.editor.cursor.Str, '1:1', 'and moving up steps back over it';
+    ($ui, $terminal) = edit-with((|press('alt-f', 'down', 'left', 'ctrl-x'),), :$path);
+    is $ui.editor.cursor.Str, '1:8', 'moving left from under a fold goes to the end of its line';
+
+    ($ui, $terminal) = edit-with((|press('alt-f', 'ctrl-w'), |type('two'), |press('enter', 'ctrl-x')), :$path, uses-colour => False);
+    is $terminal.screen[3], '    two;', 'a search that finds something in a fold opens it';
+
+    ($ui, $terminal) = edit-with((|press('alt-o', 'ctrl-x'),), :$path, uses-colour => False);
+    is $terminal.screen[3], 'sub b {  ··· 1 line', 'M-O folds every outermost section away';
+    ok $terminal.status-line.contains('Folded 2 sections away'), 'and says how many';
+    ($ui, $terminal) = edit-with((|press('alt-o', 'alt-o', 'ctrl-x'),), :$path, uses-colour => False);
+    is $terminal.screen[2], '    one;', 'M-O again opens them all';
+
+    ($ui, $terminal) = edit-with((|press('down', 'down', 'down', 'down', 'alt-f', 'ctrl-home', 'enter', 'ctrl-x'), |type('n')), :$path, uses-colour => False);
+    is $terminal.screen-before(1)[6], 'sub b {  ··· 1 line', 'a line put in above a fold moves the fold down with its line';
+}
+
+# --- replacing
+{
+    my $path = file('replace.txt', "a cat, a cat\nthe cat\n");
+    my @ask  = |press('ctrl-\\'), |type('cat'), |press('enter'), |type('dog'), |press('enter');
+
+    edit-with((|@ask, |type('a'), |press('ctrl-s', 'ctrl-x')), :$path);
+    is $path.IO.slurp, "a dog, a dog\nthe dog\n", 'answering all replaces every match';
+
+    $path.IO.spurt("a cat, a cat\nthe cat\n");
+    edit-with((|@ask, |type('yny'), |press('ctrl-s', 'ctrl-x')), :$path);
+    is $path.IO.slurp, "a dog, a cat\nthe dog\n", 'answering one at a time replaces the ones chosen';
+
+    $path.IO.spurt("a cat, a cat\nthe cat\n");
+    edit-with((|@ask, |type('y'), |press('ctrl-c', 'ctrl-s', 'ctrl-x')), :$path);
+    is $path.IO.slurp, "a dog, a cat\nthe cat\n", 'cancelling stops and keeps what was replaced so far';
+
+    $path.IO.spurt("a cat, a cat\nthe cat\n");
+    edit-with((|@ask, |type('a'), |press('alt-u', 'ctrl-s', 'ctrl-x')), :$path);
+    is $path.IO.slurp, "a dog, a dog\nthe cat\n", 'each replacement is undone by itself';
+}
+
+# --- going to a line
+{
+    my $path = file('lines.txt', (1 .. 50).map({ "line $_" }).join("\n") ~ "\n");
+    my ($ui, $terminal) = edit-with((|press('ctrl-_'), |type('30,4'), |press('enter', 'ctrl-x')), :$path);
+    is $ui.editor.cursor.Str, '30:4', 'a line and a column can be gone to';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-_'), |type('999'), |press('enter', 'ctrl-x')), :$path);
+    is $ui.editor.cursor.Str, '51:1', 'a line past the end is the end';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-_'), |type('soon'), |press('enter', 'resize', 'ctrl-x')), :$path);
+    is $ui.editor.cursor.Str, '1:1', 'words that are not a line number go nowhere';
+
+    ($ui, $terminal) = edit-with((|press('page-down', 'ctrl-x'),), :$path, rows => 14);
+    is $ui.editor.cursor.Str, '11:1', 'a page down moves by the rows of text on the screen';
+}
+
+# --- cut, paste and undo through the keys
+{
+    my $path = file('cut.txt', "one\ntwo\nthree\n");
+    edit-with((|press('ctrl-k', 'ctrl-k', 'down', 'ctrl-u', 'ctrl-s', 'ctrl-x'),), :$path);
+    is $path.IO.slurp, "three\none\ntwo\n", 'two lines cut and pasted lower down';
+
+    edit-with((|press('ctrl-k', 'alt-u', 'ctrl-s', 'ctrl-x'),), :$path);
+    is $path.IO.slurp, "three\none\ntwo\n", 'a cut undone leaves the file as it was';
+
+    edit-with((|press('alt-6', 'ctrl-u', 'ctrl-s', 'ctrl-x'),), :$path);
+    is $path.IO.slurp, "three\nthree\none\ntwo\n", 'a line copied and pasted is there twice';
+}
+
+# --- reading another file in
+{
+    my $path  = file('into.txt', "top\nbottom\n");
+    my $other = file('other.txt', "middle\n");
+    edit-with((|press('down', 'ctrl-r'), |type($other), |press('enter', 'ctrl-s', 'ctrl-x')), :$path);
+    is $path.IO.slurp, "top\nmiddle\nbottom\n", 'another file is read in at the cursor';
+
+    my ($ui, $terminal) = edit-with((|press('ctrl-r'), |type(file('nowhere.txt')), |press('enter', 'ctrl-x')), :$path);
+    nok $ui.editor.has-unsaved-changes, 'a file that is not there changes nothing';
+}
+
+# --- the help
+{
+    my $path = file('help.txt', "text\n");
+    my ($ui, $terminal) = edit-with((|press('ctrl-g', 'resize', 'down'), |type('zzz'), |press('ctrl-x', 'ctrl-x')), :$path);
+    nok $ui.editor.has-unsaved-changes, 'nothing typed in the help reaches the text';
+    is $path.IO.slurp, "text\n", 'and the file is as it was';
+
+    # stop the script inside the help to see its screen: the script running out is how it stops
+    my $inside = ScriptedTerminal.new(keys => press('ctrl-g', 'resize'));
+    my $ui2    = NX1::UI.new(terminal => $inside);
+    dies-ok { $ui2.run }, 'a script that ends inside the help stops there';
+    ok $inside.screen[0].contains('The keys'), 'the help has its own title';
+    ok $inside.screen.first({ .contains('^X') and .contains('Leave nx1') }), 'and lists the keys';
+    ok $inside.screen[22].starts-with('^X Close'), 'with its own hint';
+}
+
+# --- files that are not plain UTF-8 with Unix endings
+{
+    my $dos = file('dos.txt', "one\r\ntwo\r\n");
+    edit-with((|type('X'), |press('ctrl-s', 'ctrl-x')), path => $dos);
+    is $dos.IO.slurp(:bin).decode('latin1'), "Xone\r\ntwo\r\n", 'a Windows file keeps its line endings';
+
+    my $latin1 = file('latin1.txt');
+    $latin1.IO.spurt(Blob.new(0x63, 0x61, 0x66, 0xe9, 0x0a));
+    my ($ui, $terminal) = edit-with((|type('a '), |press('ctrl-s', 'ctrl-x')), path => $latin1);
+    is $latin1.IO.slurp(:bin).list, (0x61, 0x20, 0x63, 0x61, 0x66, 0xe9, 0x0a), 'a file that is not UTF-8 keeps its bytes';
+
+    ($ui, $terminal) = edit-with((|type('中'), |press('ctrl-s', 'resize', 'ctrl-x'), |type('n')), path => $latin1);
+    is $latin1.IO.slurp(:bin).elems, 7, 'and is not written when a character has no byte in it';
+}
+
+# --- a small screen
+{
+    my $path = file('small.txt', "one\ntwo\nthree\nfour\nfive\n");
+    my ($ui, $terminal) = edit-with(
+        (|press('down', 'down', 'down', 'resize', 'ctrl-x'),),
+        path    => $path,
+        rows    => 4,
+        columns => 30,
+    );
+    is $terminal.screen.elems, 4, 'a small screen has a title, two rows of text and a status line';
+    is $terminal.screen[2], 'four', 'and the text scrolls to keep the cursor in it';
+}
+
+# --- jumping with jmp
+{
+    my constant JMP-VARIABLE = NX1::Settings::JMP-VARIABLE;
+
+    #| a stand-in for jmp: a script that does something and leaves
+    sub jmp-that (Str $does --> Str) {
+        my $script = $folder.add('jmp-' ~ (^1_000_000).pick);
+        $script.spurt("#!/bin/sh\n$does\n");
+        $script.chmod(0o755);
+        return $script.Str;
+    }
+
+    my $path = file('jump.txt', "one\ntwo\n");
+    my $log  = $folder.add('jmp.log').Str;
+
+    %*ENV{JMP-VARIABLE} = jmp-that("echo ran >> '$log'");
+    my ($ui, $terminal) = edit-with((|press('down', 'alt-j', 'resize', 'ctrl-x'),), :$path);
+    is $log.IO.slurp, "ran\n", 'the key to jump runs jmp';
+    is $terminal.times-given-back, 2, 'jmp is given the terminal, and nx1 takes it back until it leaves';
+    is $terminal.screen[2], 'two', 'the text is there again after jmp';
+    is $terminal.waited-with.elems, 0, 'a jmp that went well is not waited on';
+
+    %*ENV{JMP-VARIABLE} = jmp-that("echo three >> '$path'");
+    ($ui, $terminal) = edit-with((|press('down', 'alt-j', 'resize', 'ctrl-x'),), :$path);
+    is $terminal.screen[3], 'three', 'a file changed while nx1 was away is read again';
+    ok $terminal.status-line.contains('again: it changed on disk'), 'and nx1 says so';
+    is $terminal.cursor-row, 2, 'with the cursor where it was';
+
+    %*ENV{JMP-VARIABLE} = jmp-that("echo four >> '$path'");
+    ($ui, $terminal) = edit-with((
+        |type('mine '), |press('alt-j', 'resize', 'ctrl-s'), |type('n'),
+        |press('ctrl-x'), |type('n'),
+    ), :$path);
+    ok $terminal.screens.map({ .join }).grep({ .contains('has changed on disk. Saving') }).elems > 0,
+        'unsaved text is kept, and nx1 says the file has changed';
+    is $path.IO.slurp, "one\ntwo\nthree\nfour\n", 'saving asks first, and no leaves what is on disk alone';
+
+    %*ENV{JMP-VARIABLE} = jmp-that("echo five >> '$path'");
+    edit-with((|type('mine '), |press('alt-j', 'ctrl-s'), |type('y'), |press('ctrl-x')), :$path);
+    is $path.IO.slurp, "mine one\ntwo\nthree\nfour\n", 'and yes writes the text over it';
+
+    %*ENV{JMP-VARIABLE} = jmp-that('exit 3');
+    ($ui, $terminal) = edit-with((|press('alt-j', 'ctrl-x'),), :$path);
+    ok $terminal.waited-with[0].contains('Press Enter'), 'a jmp that stopped early is waited on, so what it said can be read';
+
+    %*ENV{JMP-VARIABLE} = $folder.add('no-such-jmp').Str;
+    ($ui, $terminal) = edit-with((|press('alt-j', 'resize', 'ctrl-x'),), :$path);
+    ok $terminal.status-line.contains('Cannot find'), 'where there is no jmp, nx1 says so';
+    is $terminal.times-given-back, 1, 'and keeps the terminal';
+
+    %*ENV{JMP-VARIABLE}:delete;
+}
+
+# --- Raku is highlighted
+{
+    my constant KEYWORD = NX1::Settings::HIGHLIGHT-COLOURS<keyword>;
+    my constant POD     = NX1::Settings::HIGHLIGHT-COLOURS<pod>;
+    my constant LIT     = NX1::Settings::REVERSE;
+    my constant PLAIN   = NX1::Settings::PLAIN;
+
+    my $raku = file('script.raku', "my \$x;\n=begin pod\nwords\n=end pod\n");
+    my ($ui, $terminal) = edit-with((|press('resize', 'ctrl-x'),), path => $raku);
+    is $terminal.drawing[1], KEYWORD ~ 'my' ~ PLAIN ~ ' $x;', 'a Raku file has its syntax in colour';
+    is $terminal.drawing[3], POD ~ 'words' ~ PLAIN, 'and a line is read knowing what the lines above opened';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-w'), |type('my'), |press('enter', 'resize', 'ctrl-x')), path => $raku);
+    is $terminal.drawing[1], LIT ~ 'my' ~ PLAIN ~ ' $x;', 'what a search finds is lit over its colour';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-g', 'resize', 'ctrl-x', 'ctrl-x'),), path => $raku);
+    nok $terminal.drawing-before(1).join.contains(KEYWORD), 'the help is not read as Raku';
+
+    ($ui, $terminal) = edit-with(
+        (|press('resize', 'ctrl-x'),),
+        path        => $raku,
+        uses-colour => False,
+    );
+    is $terminal.drawing[1], 'my $x;', 'where colour is not wanted, the text is plain';
+
+    my $text = file('words.txt', "my \$x;\n");
+    ($ui, $terminal) = edit-with((|press('resize', 'ctrl-x'),), path => $text);
+    is $terminal.drawing[1], 'my $x;', 'a file that is not Raku is plain';
+
+    my $new = file('new.raku');
+    ($ui, $terminal) = edit-with((|type('my'), |press('resize', 'ctrl-x'), |type('n')), path => $new);
+    is $terminal.drawing-before(1)[1], KEYWORD ~ 'my' ~ PLAIN, 'Raku is in colour as it is typed';
+}
+
+remove-folder($folder);
