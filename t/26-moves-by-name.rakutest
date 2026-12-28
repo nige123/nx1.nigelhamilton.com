@@ -1,0 +1,167 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+#| Moves done on a file by name, with no screen: replace, undo, and the
+#| moves a person adds; and the journal that lets a change be taken back.
+
+use v6;
+use lib 'lib';
+use lib 't/lib';
+
+use Test;
+use NX1::Document::Journal;
+use NX1::Move::OnAFile;
+use NX1::Move::Replace;
+use NX1::Move::Shelf;
+use NX1::Text::Stretch;
+use NX1Test;
+
+plan 47;
+
+my $folder = scratch-folder();
+
+# nx1's own folders are in the scratch folder, so nothing of the
+# person's is read or written
+%*ENV<XDG_STATE_HOME>  = $folder.add('state').Str;
+%*ENV<XDG_CONFIG_HOME> = $folder.add('config').Str;
+%*ENV<PATH>            = $folder.add('bin').Str ~ ':' ~ %*ENV<PATH>;
+
+#| a file in the scratch folder, with some text
+sub file (Str $name, Str $text) {
+    my $path = $folder.add($name);
+    $path.spurt($text);
+    return $path.Str;
+}
+
+#| a program in a folder of the scratch folder
+sub program (Str $where, Str $name, Str $script) {
+    $folder.add($where).mkdir;
+    my $program = $folder.add($where).add($name);
+    $program.spurt($script);
+    $program.chmod(0o755);
+    return $program;
+}
+
+sub on (Str $path, *%more) { NX1::Move::OnAFile.new(:$path, |%more) }
+sub swap (Str $old, Str $with, *%more) { NX1::Move::Replace.new(:$old, :$with, |%more) }
+
+# --- replace
+
+my $path = file('notes.md', "the cat sat\non the mat\nthe end\n");
+
+my $outcome = on($path).do(swap('cat', 'dog'));
+ok $outcome.has-changed, 'replace swaps text that is there once';
+is $path.IO.slurp, "the dog sat\non the mat\nthe end\n", 'and the file is written';
+is $outcome.change.line, 0, 'the outcome says which line changed';
+is $outcome.change.before.join('|'), 'the cat sat', 'what went';
+is $outcome.change.after.join('|'),  'the dog sat', 'and what came';
+ok $outcome.is-kept, 'and the change is kept, to be taken back';
+
+$outcome = on($path).do(swap('the', 'a'));
+ok $outcome.has-failed, 'text that is there several times is not swapped';
+ok $outcome.complaint.contains('3 times'), 'and the complaint says how many';
+is $path.IO.slurp, "the dog sat\non the mat\nthe end\n", 'the file is as it was';
+
+$outcome = on($path).do(swap('zebra', 'a'));
+ok $outcome.complaint.contains('"zebra" is not in it'), 'text that is not there is said not to be';
+
+$outcome = on($path).do(swap('the', 'a', :everywhere));
+is $path.IO.slurp, "a dog sat\non a mat\na end\n", 'with everywhere, it is swapped wherever it is';
+
+$outcome = on($path).do(swap("sat\non", "sat\n\non"));
+is $path.IO.slurp, "a dog sat\n\non a mat\na end\n", 'text to go and to come can span lines';
+
+$outcome = on($path).do(swap('dog', 'dog'));
+is $outcome.happened, 'unchanged', 'a swap of text for the same text changes nothing';
+
+$outcome = on($path).do(swap('', 'x'));
+ok $outcome.has-failed, 'and no text to go is no move at all';
+
+$outcome = on($folder.add('nope.md').Str).do(swap('a', 'b'));
+ok $outcome.complaint.contains('no such file'), 'a file that is not there cannot be changed';
+
+# --- the stamp
+
+my $stamp = on($path).do(swap('end', 'END')).stamp;
+ok $stamp ne '', 'a change gives the stamp of the file as it left it';
+$outcome = on($path, :$stamp).do(swap('END', 'end'));
+ok $outcome.has-changed, 'a move with the stamp of the file as it is goes ahead';
+$outcome = on($path, :$stamp).do(swap('end', 'END'));
+ok $outcome.complaint.contains('changed since it was read'), 'one with the stamp of the file as it was does not';
+
+# --- undo, and the journal
+
+my $journal = NX1::Document::Journal.of($path);
+is $journal.entries.elems, 5, 'every change made is in the journal';
+is $journal.newest.move, 'replace', 'each with the move that made it';
+ok $journal.places-unseen.elems > 0, 'and none of them has been seen yet';
+
+$outcome = on($path).undo;
+ok $outcome.has-changed, 'undo takes the last change back';
+is $outcome.took-back, 'replace', 'and says which move it took back';
+is $path.IO.slurp, "a dog sat\n\non a mat\na END\n", 'the file is as it was before that change';
+is NX1::Document::Journal.of($path).entries.elems, 4, 'and the change is no longer kept';
+
+$path.IO.spurt("something else entirely\n");
+$outcome = on($path).undo;
+ok $outcome.complaint.contains('have been changed since'), 'undo leaves alone lines that have changed since';
+is $path.IO.slurp, "something else entirely\n", 'and the file is as it was';
+
+my $fresh = file('fresh.md', "one\n");
+ok on($fresh).undo.complaint.contains('no change'), 'with nothing kept, there is nothing to undo';
+
+my $walked = file('walked.md', "a\nb\nc\nd\n");
+on($walked).do(swap('d', 'D'));
+on($walked).do(swap("a\n", "a\nnew\n"));
+$journal = NX1::Document::Journal.of($walked);
+is $journal.places-unseen.map({ .Str }).join(' '), '5:1 2:1', 'a later change above an unseen one moves it down';
+$journal.mark-seen;
+is NX1::Document::Journal.of($walked).places-unseen.elems, 0, 'changes marked as seen are unseen no more';
+
+my $same-name = $folder.add('other');
+$same-name.mkdir;
+$same-name.add('walked.md').spurt("z\n");
+is NX1::Document::Journal.of($same-name.add('walked.md').Str).entries.elems, 0, 'a file of the same name elsewhere has a journal of its own';
+
+# --- moves a person has added
+
+is added-moves().elems, 0, 'with none added, there are no added moves';
+nok added-move-named('sort-lines').defined, 'and none to be found by name';
+
+program('config/nx1/moves', 'sort-lines', "#!/bin/sh\n# nx1-move: sort the lines\nsort \"\$@\"\n");
+program('config/nx1/moves', 'told', "#!/bin/sh\necho \"\$NX1_FILE \$NX1_FIRST_LINE-\$NX1_LAST_LINE\"\n");
+program('config/nx1/moves', 'bad', "#!/bin/sh\necho 'no good' >&2\nexit 2\n");
+program('config/nx1/moves', 'Not.A-Name', "#!/bin/sh\ncat\n");
+program('bin', 'nx1-upper', "#!/bin/sh\n# nx1-move: make the lines capitals\ntr a-z A-Z\n");
+program('bin', 'nx1-sort-lines', "#!/bin/sh\ncat\n");
+$folder.add('config/nx1/moves/notes.txt').spurt("not a program\n");
+
+is added-moves().map({ .name }).join(' '), 'bad sort-lines told upper', 'programs in the moves folder, and nx1-<name> on the path, are moves';
+is added-move-named('sort-lines').about, 'sort the lines', 'a move says what it does in a comment in its file';
+is added-move-named('bad').about, '', 'one that does not say, says nothing';
+ok added-move-named('sort-lines').program.Str.contains('config/nx1/moves'), 'the moves folder comes before the path';
+nok added-move-named('notes.txt').defined, 'a name with an ending is never a move';
+
+my $list = file('list.md', "pear\napple\nfig\n");
+$outcome = on($list).do(added-move-named('sort-lines'));
+is $list.IO.slurp, "apple\nfig\npear\n", 'an added move is given the lines, and what it writes takes their place';
+
+$outcome = on($list, stretch => NX1::Text::Stretch.named-by('2-3'), words => ('-r',)).do(added-move-named('sort-lines'));
+is $list.IO.slurp, "apple\npear\nfig\n", 'it can be given some of the lines, and words of its own';
+
+$outcome = on($list).do(added-move-named('upper'));
+is $list.IO.slurp, "APPLE\nPEAR\nFIG\n", 'a move on the path does the same';
+
+$outcome = on($list, stretch => NX1::Text::Stretch.named-by('2-3')).do(added-move-named('told'));
+is $list.IO.slurp, "APPLE\n$list 2-3\n", 'a move is told the file and the lines it was given';
+
+$outcome = on($list).do(added-move-named('bad'));
+ok $outcome.has-failed, 'a move that ends badly fails';
+is $outcome.complaint, 'no good', 'with the first thing it said';
+is $list.IO.slurp, "APPLE\n$list 2-3\n", 'and the file is as it was';
+
+$outcome = on($list, stretch => NX1::Text::Stretch.named-by('2-9')).do(added-move-named('sort-lines'));
+ok $outcome.complaint.contains('no lines 2 to 9'), 'lines the file does not have cannot be worked on';
+
+is on($list).undo.took-back, 'told', 'undo takes back an added move like any other';
+
+remove-folder($folder);

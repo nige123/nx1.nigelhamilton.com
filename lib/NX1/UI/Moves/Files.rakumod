@@ -1,6 +1,7 @@
 # Copyright Nige Ltd. Author: Nigel Hamilton.
 
 use NX1::Document;
+use NX1::Document::Journal;
 use NX1::Editor;
 use NX1::UI::Asker;
 use NX1::UI::Screen;
@@ -28,7 +29,20 @@ method open-document {
 
     my @lines = $lines.list;
     $!editor.start-on(@lines);
-    $!screen.remark(self!words-on-reading(@lines));
+    $!screen.remark(self!words-on-reading(@lines) ~ self!words-on-earlier-changes);
+}
+
+#| Changes made to the file from the command line, that the person has
+#| not been shown, become places to walk: the next one goes to each. What
+#| to add to the remark on reading the file; '' when there are none.
+method !words-on-earlier-changes (--> Str) {
+    my $journal = NX1::Document::Journal.of($!document.path);
+    my @places  = $journal.places-unseen;
+    return '' unless @places.elems;
+
+    $!editor.note-changes-made-earlier(@places);
+    $journal.mark-seen;
+    return ' · ' ~ phrase-counting('remark.changes-to-walk', @places.elems);
 }
 
 #| Go to another file: it becomes the document, and its text the text. A

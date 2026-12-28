@@ -26,6 +26,7 @@ my constant BINDINGS = (
     'read-file'          => <ctrl-r f5>,
     'go-to-file'         => <ctrl-t>,
     'jump'               => <ctrl-j f4>,
+    'do-a-move'          => ('ctrl-]',),
 
     'where-is'           => <ctrl-w f6>,
     'next-one'           => <ctrl-n f8>,
@@ -59,7 +60,7 @@ my constant BINDINGS = (
     'go-to-end'        => <ctrl-end>,
 
     'break-line'         => <enter>,
-    'complete'           => <tab ctrl-]>,
+    'complete'           => <tab>,
     'insert-tab'         => <shift-tab>,
     'erase-before'       => <backspace>,
     'erase-after'        => <delete ctrl-d>,

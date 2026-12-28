@@ -1,8 +1,16 @@
 # Copyright Nige Ltd. Author: Nigel Hamilton.
 
+use NX1::CLI::ByName;
+use NX1::CLI::Find;
+use NX1::CLI::Moves;
+use NX1::CLI::Page;
 use NX1::CLI::Request;
+use NX1::CLI::Show;
 use NX1::CLI::Update;
 use NX1::Document;
+use NX1::Folders;
+use NX1::MCP::Server;
+use NX1::Move::Shelf;
 use NX1::Settings;
 use NX1::Terminal;
 use NX1::UI;
@@ -18,13 +26,28 @@ unit module NX1::CLI;
 sub run-nx1 (@args) is export {
     my $request = NX1::CLI::Request.from(@args);
     given $request.wants {
-        when 'help'    { say phrase('cli.usage') }
-        when 'version' { say phrase('cli.version', version => NX1::Version::VERSION) }
-        when 'welcome' { play-the-welcome-again() }
-        when 'update'  { update-nx1() }
-        when 'nothing' { stop-with($request.complaint) }
-        default        { edit($request) }
+        when 'help'       { say phrase('cli.usage') }
+        when 'help-moves' { say phrase('cli.help-moves', folder => with-home-as-tilde(moves-folder().Str)) }
+        when 'help-mcp'   { say phrase('cli.help-mcp') }
+        when 'mcp'        { serve-as-tools() }
+        when 'version'    { say phrase('cli.version', version => NX1::Version::VERSION) }
+        when 'welcome'    { play-the-welcome-again() }
+        when 'update'     { update-nx1() }
+        when 'moves'      { show-the-moves($request) }
+        when 'show'       { show-the-file($request) }
+        when 'find'       { find-in-the-file($request) }
+        when 'edit'       { edit($request) }
+        when 'nothing'    { stop-with($request.complaint) }
+        default           { do-by-name($request) }
     }
+}
+
+#| `nx1 mcp`: serve the moves as tools to the program that started nx1.
+#| A person who types it at a terminal is shown what it is for instead
+#| of being left before a program that waits and says nothing.
+sub serve-as-tools {
+    return say phrase('cli.help-mcp') if $*IN.t;
+    serve-mcp();
 }
 
 #| open the editor on what was asked for
@@ -75,10 +98,4 @@ sub stop-at-once ($terminal) {
 #| tells every program at once that they want none.
 sub colour-is-wanted (--> Bool) {
     return (%*ENV<NO_COLOR> // '') eq '';
-}
-
-#| stop with a one-line complaint on standard error
-sub stop-with (Str $complaint) {
-    note $complaint;
-    exit 1;
 }

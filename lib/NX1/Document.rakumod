@@ -51,6 +51,14 @@ method !as-it-is-now (--> Str) {
     return $file.modified.Num ~ ' ' ~ $file.s;
 }
 
+#| The file's stamp: a word that is the same for as long as the file on
+#| disk is left alone, and another once anything has written to it. A
+#| program that read the file can hand it back to say "only if it is
+#| still as I read it". '' for a file that is not there.
+method stamp (--> Str) {
+    return self!as-it-is-now.subst(' ', '-');
+}
+
 #| the complaint about a file that would not be read
 method !cannot-be-read-because ($failure --> Str) {
     return phrase(

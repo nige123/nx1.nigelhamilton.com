@@ -191,6 +191,66 @@ our constant PATH-SEPARATOR = ':';
 #| how a program that was not there to run is said to have ended
 our constant NOT-RUN = -1;
 
+# --- moves by name, and the moves a person adds ---
+
+#| nx1's own folder in the person's config directory, and the folder in
+#| it where the moves they add are kept
+our constant CONFIG-FOLDER = 'nx1';
+our constant MOVES-FOLDER  = 'moves';
+
+#| a program anywhere along the path is an added move too, when its name
+#| starts with this: nx1-sort-lines is the move sort-lines
+our constant ADDED-MOVE-PREFIX = 'nx1-';
+
+#| An added move says what it does in a comment in its own file: the
+#| words after this mark, looked for in this much of the file's start.
+our constant ABOUT-MARK         = 'nx1-move:';
+our constant ABOUT-WITHIN-BYTES = 2048;
+
+#| what an added move is told about the text, as variables whose names
+#| start with this: NX1_FILE, NX1_FIRST_LINE, NX1_LAST_LINE
+our constant MOVE-VARIABLE-PREFIX = 'NX1_';
+
+#| The programs that run an added move as a filter. The shell gives it
+#| the lines to read and takes what it writes, each in a file of its
+#| own, so a move that writes before it has read cannot jam.
+our constant SHELL          = 'sh';
+our constant SET-VARIABLES  = 'env';
+our constant FILTER-SCRIPT  = 'in=$1; out=$2; err=$3; shift 3; "$@" < "$in" > "$out" 2> "$err"';
+our constant FILTER-FOLDER  = 'nx1-move-';
+
+#| the changes made to a file from the command line are kept in this
+#| folder of nx1's state, this many to a file, so they can be taken back
+our constant JOURNAL-FOLDER = 'changes';
+our constant JOURNAL-KEEPS  = 50;
+our constant JOURNAL-HEADER = 'nx1 changes 1';
+
+#| how many lines of a change, before and after, the command line shows
+our constant RECEIPT-SHOWS-LINES = 12;
+
+#| the schemas of what the command line prints for a program to read
+our constant SCHEMA-OF-A-CHANGE = 'nx1-change/1';
+our constant SCHEMA-OF-A-SHOW   = 'nx1-show/1';
+our constant SCHEMA-OF-MOVES    = 'nx1-moves/1';
+our constant SCHEMA-OF-A-FIND   = 'nx1-find/1';
+
+# --- nx1 as tools for a program: the Model Context Protocol, over
+# --- standard input and output, a message a line
+
+#| The versions of the protocol nx1 speaks, and the one it offers a
+#| program that asks for a version it does not know.
+our constant MCP-PROTOCOLS        = <2025-11-25 2025-06-18 2025-03-26 2024-11-05>;
+our constant MCP-PROTOCOL-OFFERED = '2025-06-18';
+
+#| The name nx1 gives itself to the program.
+our constant MCP-SERVER-NAME = 'nx1';
+
+# what JSON-RPC calls each way a message can be wrong
+our constant MCP-NOT-JSON       = -32700;
+our constant MCP-NOT-A-REQUEST  = -32600;
+our constant MCP-NO-SUCH-METHOD = -32601;
+our constant MCP-BAD-PARAMS     = -32602;
+
 # --- updating ---
 
 #| where the files of nx1's latest release are

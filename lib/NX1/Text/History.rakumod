@@ -11,6 +11,7 @@ has @!made;                     # changes that can be taken back, oldest first
 has @!taken-back;               # changes that can be made again
 has Int $!last-serial  = 0;     # every change gets the next number
 has Int $!saved-serial = 0;     # the newest change when the text was saved; 0 is "none yet"
+has @!changed-earlier;          # places changed before this sitting began, as the text stood when it was read
 
 #| Remember a change. One that carries on the run before it (more typing on
 #| the same line) joins that change, so a run is undone in one go.
@@ -41,11 +42,16 @@ method make-again {
     return $change;
 }
 
+#| the text came already changed at these places: they count as changed
+method begin-with-places (@places) {
+    @!changed-earlier = @places;
+}
+
 #| The places the text stands changed at, where each is now: a later
 #| change above a place moves it down or up, and a later change to its
 #| own line takes its place. A change that was undone left no place.
 method places-changed {
-    my @places;
+    my @places = @!changed-earlier;
     for @!made -> $change {
         @places = @places.map({ $change.where-it-leaves($_) }).grep({ .defined });
         @places.push($change.cursor-after);

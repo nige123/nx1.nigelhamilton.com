@@ -26,6 +26,22 @@ method make-again-in (NX1::Text::Buffer $buffer) {
     $buffer.replace-lines($!line, @!before.elems, @!after);
 }
 
+#| put some lines back as they were: the same swap, in lines held alone
+method take-back-in-lines (@lines) {
+    @lines.splice($!line, @!after.elems, @!before);
+}
+
+#| the change that undoes this one: what came goes, and what went comes
+method the-other-way {
+    return NX1::Text::Change.new(
+        line          => $!line,
+        before        => @!after,
+        after         => @!before,
+        cursor-before => $!cursor-after,
+        cursor-after  => $!cursor-before,
+    );
+}
+
 #| Where a place that was in the text before this change is after it: the
 #| same place when it is above the change, as many lines down or up as
 #| the change added or took when it is below, and no place at all when

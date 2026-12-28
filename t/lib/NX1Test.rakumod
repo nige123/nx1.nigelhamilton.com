@@ -128,15 +128,21 @@ sub remove-folder (IO::Path $folder) is export {
 #| Run the nx1 command. NX1_TEST_BIN names a compiled nx1 to run in place
 #| of bin/nx1, so the suite can test the file that ships.
 sub nx1 (*@args) is export {
+    return nx1-fed('', |@args);
+}
+
+#| Run the nx1 command with some text on its standard input, which is
+#| then closed: never the terminal the tests are run from.
+sub nx1-fed (Str $input, *@args) is export {
     my $repo    = $?FILE.IO.parent.parent.parent;       # t/lib/NX1Test.rakumod -> the repo
     my @command = %*ENV<NX1_TEST_BIN>
         ?? (%*ENV<NX1_TEST_BIN>,)
         !! ($*EXECUTABLE.Str, '-I', $repo.add('lib').Str, $repo.add('bin/nx1').Str);
 
-    # standard input is a closed pipe, never the terminal the tests are run
-    # from. Closing it hands back the Proc: kept in a variable, because a
-    # Proc that failed throws when it is thrown away.
-    my $ran    = run |@command, |@args, :in, :out, :err;
+    # Closing standard input hands back the Proc: kept in a variable,
+    # because a Proc that failed throws when it is thrown away.
+    my $ran = run |@command, |@args, :in, :out, :err;
+    $ran.in.print($input) if $input ne '';
     my $closed = $ran.in.close;
     my $out = $ran.out.slurp(:close);
     my $err = $ran.err.slurp(:close);

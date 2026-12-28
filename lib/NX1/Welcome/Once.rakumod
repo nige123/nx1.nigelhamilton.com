@@ -1,5 +1,6 @@
 # Copyright Nige Ltd. Author: Nigel Hamilton.
 
+use NX1::Folders;
 use NX1::Settings;
 use NX1::Welcome::Player;
 
@@ -36,13 +37,7 @@ sub remember-the-welcome is export {
     try $file.spurt(DateTime.now.utc.Str ~ "\n");
 }
 
-#| where it is remembered: $XDG_STATE_HOME, or ~/.local/state without one
+#| where it is remembered: a file in nx1's folder of things remembered
 sub welcomed-file (--> IO::Path) {
-    return state-folder().add(NX1::Settings::STATE-FOLDER).add(NX1::Settings::WELCOMED-FILE);
-}
-
-sub state-folder (--> IO::Path) {
-    my $named = %*ENV<XDG_STATE_HOME> // '';
-    return $named.IO if $named ne '';
-    return $*HOME.add('.local').add('state');
+    return state-folder().add(NX1::Settings::WELCOMED-FILE);
 }

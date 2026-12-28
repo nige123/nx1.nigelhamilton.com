@@ -12,7 +12,7 @@ use NX1::Text::Buffer;
 use NX1::Text::Place;
 use NX1::Text::Trail;
 
-plan 22;
+plan 30;
 
 my constant Place = NX1::Text::Place;
 my constant Trail = NX1::Text::Trail;
@@ -72,6 +72,18 @@ is changed-in($editor), '1:2 3:3', 'a change undone leaves no place, and moves n
 $editor.go-to(Place.at(0, 0));
 $editor.cut-line;
 is changed-in($editor), '2:3 1:1', 'a line cut takes the place that was on it, and moves those below up';
+
+# --- a trail as made: the changes, in the order they were made
+
+my $made = Trail.as-made((Place.at(7, 0), Place.at(2, 4), Place.at(5, 1)));
+is $made.stops.map({ .Str }).join(' '), '8:1 3:5 6:2', 'a trail as made keeps the order its places were made in';
+is $made.stop-before(Place.at(0, 0)).Str, '6:2', 'stepping back from off the trail goes to the latest';
+is $made.stop-before(Place.at(5, 1)).Str, '3:5', 'and from a stop, to the one made before it';
+is $made.stop-before(Place.at(7, 0)).Str, '6:2', 'from the first made, it goes round to the latest';
+is $made.stop-after(Place.at(0, 0)).Str,  '8:1', 'stepping forward from off the trail goes to the first made';
+is $made.stop-after(Place.at(7, 0)).Str,  '3:5', 'and from a stop, to the one made after it';
+is $made.stop-after(Place.at(5, 1)).Str,  '8:1', 'from the latest, it goes round to the first made';
+ok $made.starts-at(Place.at(7, 0)), 'it knows its first stop';
 
 # --- typing
 

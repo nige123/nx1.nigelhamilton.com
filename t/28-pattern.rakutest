@@ -1,0 +1,102 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+# Patterns: the Raku regexes nx1 takes from a command line or a program.
+# A regex can hold code, and one handed to nx1 must never run any, so
+# what is refused matters as much as what is taken.
+#
+# INVARIANT words-kept.nx1.nigelhamilton.com is not what this protects;
+# it protects the person's machine from a pattern that is a program.
+use v6;
+use lib 'lib';
+
+use Test;
+use NX1::Text::Pattern;
+
+my @taken = (
+    'sub \s+ (<[\w-]>+)'         => '0-10',
+    ':i sub'                     => '0-3 46-49',
+    '\d ** 4 \- \d\d \- \d\d'    => '86-96',
+    '<< cat >>'                  => '66-69',
+    "'a/b'"                      => '97-100',
+    '"a/b"'                      => '97-100',
+    'c <[aeiou]> t | \d ** 4'    => '66-69 77-80 86-90',
+    '^^ \s* my'                  => '18-22',
+    '\{ \s* \d \s* \}'           => '60-65',
+    '$<year>=(\d ** 4) \- \d+'   => '86-93',
+    '<:Lu> \w*'                  => '37-42 46-49 70-73',
+    '\w+? at'                    => '66-69 70-73 74-80 80-84',
+    'c . t'                      => '66-69 77-80',
+    '<!after con> cat'           => '66-69',
+    '<+alpha -[c]> at'           => '70-73 81-84',
+    '<alpha>+ <?before \s* \(>'  => '8-10 50-54',
+    '[ \d\d ]+ % \-'             => '28-30 86-88 88-96',
+    "'\{ say \"PWNED\" \}'"      => '',
+);
+
+my @refused = (
+    '{ say "PWNED" }',
+    '<{ say "PWNED"; "a" }>',
+    '<?{ say "PWNED"; True }>',
+    '<!{ say "PWNED" }>',
+    ':my $z = say("PWNED"); a',
+    '<&say("PWNED")>',
+    '<.say>',
+    '<foo>',
+    '<alpha(1)>',
+    '<:Lu(say 1)>',
+    'a ** {say "PWNED"; 1}',
+    '"{ say 1 }"',
+    '"$x"',
+    '$text',
+    '@a',
+    '%h',
+    '&say',
+    '<$x>',
+    '<@x>',
+    '$<x>={1}',
+    'a <?before {say 1}>',
+    'a # {say 1}',
+    "'a' ~ 'b'",
+    '<[a-z]>',
+    'a [',
+    'a )',
+    '<[a]',
+    '\\',
+);
+
+plan @taken.elems + @refused.elems + 9;
+
+my $text = "sub add-up (\$a) \{\n  my \$x = 12; say \"PWNED\"\n\}\nSub take (\$b) \{ 3 \}\ncat Cat concatenate 2026-12-28 a/b\n";
+
+sub spans-of (Str $words --> Str) {
+    return NX1::Text::Pattern.of($words).matches-in($text).map({ .key ~ '-' ~ .value }).join(' ');
+}
+
+# --- taken: text, quotes, escapes, classes, groups, counts, anchors, adverbs
+
+for @taken -> $case {
+    is spans-of($case.key), $case.value, "taken: $case.key()";
+}
+
+# --- refused: whatever could run code, and whatever is not a regex
+
+for @refused -> $words {
+    my $pattern = try NX1::Text::Pattern.of($words);
+    nok $pattern.defined, "refused: $words";
+}
+
+my $refused = try NX1::Text::Pattern.of('cat { say 1 }');
+ok $!.message.contains('nothing that runs code'), 'a pattern that is refused says what nx1 takes';
+ok $!.message.contains('at: { say 1 }'), 'and where it stopped reading';
+$refused = try NX1::Text::Pattern.of('   ');
+ok $!.message.contains('the pattern is empty'), 'a pattern of nothing is said to be empty';
+
+# --- swapped
+
+my $digits = NX1::Text::Pattern.of('\d+');
+is $digits.swapped-in('a1 b22 c333', 'N'), 'aN bN cN', 'each match is swapped for the words given';
+is $digits.swapped-in('a1 b22', '$0 {x}'), 'a$0 {x} b$0 {x}', 'and the words go in as they are, whatever is in them';
+is $digits.swapped-in('none here', 'N'), 'none here', 'text with no match is as it was';
+is NX1::Text::Pattern.of('a \n b').swapped-in("a\nb a\nb", '-'), '- -', 'a pattern can match over the end of a line';
+is NX1::Text::Pattern.of('x*').matches-in('aaa').elems, 0, 'a match of no characters is not one';
+is NX1::Text::Pattern.of(':i CAT').matches-in('Cat cat').elems, 2, ':i tells no capitals apart';

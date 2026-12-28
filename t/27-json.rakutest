@@ -1,0 +1,50 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+# JSON, written and read. Programs send nx1 JSON and read what it
+# writes, so both ways are pinned here.
+use v6;
+use lib 'lib';
+
+use Test;
+use NX1::JSON;
+
+plan 28;
+
+# --- written
+
+is json-of('a "b"' ~ "\n"), '"a \\"b\\"\\n"', 'words are quoted, with what JSON will not take written its other way';
+is json-of(12), '12', 'a whole number is itself';
+is json-of(2.5), '2.5', 'and so is one with a part';
+is json-of(True), 'true', 'yes is true';
+is json-of(Any), 'null', 'nothing is null';
+is json-of(%( b => 1, a => ('x', 'y') )), '{"a":["x","y"],"b":1}', 'a thing is written in order of name';
+is json-of(%()), '{}', 'a thing with no parts is still a thing';
+is json-of(()), '[]', 'and a list of nothing still a list';
+
+# --- told apart from what is not JSON
+
+ok is-json('{"a": [1, 2, {"b": null}]}'), 'a thing of lists and things is JSON';
+ok is-json(' "words" '), 'so are words alone, with space around them';
+nok is-json('{"a":'), 'a thing cut short is not';
+nok is-json('{a: 1}'), 'nor a name without its quotes';
+nok is-json('[1, 2,]'), 'nor a list with a comma after its last';
+nok is-json('not json'), 'nor plain words';
+nok is-json(''), 'nor nothing at all';
+
+# --- read
+
+my $read = value-of-json('{"id": 7, "method": "tools/call", "params": {"name": "show", "arguments": {"file": "a.md", "all": true, "none": null}}}');
+is $read<id>, 7, 'a number is read as a number';
+ok $read<id> ~~ Int, 'a whole one as a whole number';
+is $read<method>, 'tools/call', 'words as words';
+is $read<params><arguments><file>, 'a.md', 'a thing inside a thing is reached by its names';
+ok $read<params><arguments><all> === True, 'true is read as yes';
+nok $read<params><arguments><none>.defined, 'null as nothing';
+ok $read<params><arguments><none>:exists, 'which is still there by name';
+
+is value-of-json('[1, "two", [3]]').elems, 3, 'a list is read as a list';
+is value-of-json('"a\\"b\\\\c\\n\\t\\/"'), "a\"b\\c\n\t/", 'what follows a backslash is read as what it stands for';
+is value-of-json('"caf\\u00e9"'), 'café', 'a \\u is the character it numbers';
+is value-of-json('"\\ud83d\\ude00"').ord, 0x1F600, 'a pair of them is the one character they make';
+is value-of-json('-2.5e1'), -25, 'a number can have a sign, a part and a power';
+nok value-of-json('{"a":').defined, 'what is not JSON says nothing';

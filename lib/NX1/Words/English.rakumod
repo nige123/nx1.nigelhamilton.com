@@ -9,23 +9,66 @@ my constant USAGE = q:to"USAGE";
 
     nx1 - Edit files faster - jmp to the next one
 
-    Usage:
+        nx1 <file>                      -- edit a file; with no file, a new one
+        nx1 +<line>[,<column>] <file>   -- ... starting at a line, and a column
 
-        nx1                             -- start a new buffer
-        nx1 <file>                      -- edit a file
-        nx1 +<line> <file>              -- edit a file, starting at a line
-        nx1 +<line>,<column> <file>     -- ... and at a column of it
+        nx1 show <file> [<lines>]       -- print a file's lines, numbered
+        nx1 find <file> <text>          -- where some text is; --regex for a Raku regex
+        nx1 replace <file> <old> <new>  -- swap one stretch of text for another
+        nx1 undo <file>                 -- take the last such change back
+        nx1 moves                       -- every move by name, yours included
+        nx1 mcp                         -- the moves as tools, for a program
 
-        nx1 help                        -- show this help
-        nx1 version                     -- show the version
-        nx1 welcome                     -- play the welcome again
-        nx1 update                      -- replace nx1 with its latest release
+        nx1 help      nx1 version       -- this help; the version
+        nx1 welcome   nx1 update        -- the welcome again; the latest release
 
-    A file that is itself called help, version, welcome or update: nx1 ./help
-
+    A file named like a command: nx1 ./help. For a program to read: --json
     Inside nx1, Ctrl-G shows every key and Ctrl-X leaves.
 
     USAGE
+
+my constant HELP-MCP = q:to"MCP";
+
+    nx1 help mcp: nx1's moves as tools, for a program that speaks MCP
+
+    The program starts nx1 itself. Give it this command, and it finds the tools:
+
+        nx1 mcp
+
+    show      a file's lines, numbered, with a stamp of the file as read
+    find      where some text is, or where a Raku regex matches
+    replace   swap one stretch of text for another, or what a regex matches
+    undo      take the last such change back
+    moves     every move by name
+    ...and every move you have added, each a tool under its own name.
+
+    A change answers with the lines that went and came. Hand a stamp back and
+    the change is made only if the file is still as it was read. Every change
+    is kept: nx1 undo takes it back, and in nx1 ^P steps back through them.
+    A regex matches text and runs no code: a block, a variable or a call is refused.
+
+    MCP
+
+my constant HELP-MOVES = q:to"MOVES";
+
+    nx1 help moves: a move is a thing nx1 does to a file, by name
+
+        nx1 <move> <file> [<lines>]     -- from the command line: 12, or 10-40
+        ^] and its name                 -- inside nx1: on the lines selected, or all
+
+    To add a move of your own, put a program in [-folder-]
+    and make it runnable. It reads the lines and writes what they become:
+
+        #!/bin/sh
+        # nx1-move: sort the lines
+        sort
+
+        nx1 sort-lines notes.md 3-9     -- and nx1 undo notes.md takes it back
+
+    It is told NX1_FILE, NX1_FIRST_LINE and NX1_LAST_LINE. If it ends badly
+    nothing changes, and the first thing it said is shown. nx1 moves lists them.
+
+    MOVES
 
 my constant HELP-INTRO = q:to"INTRO";
     nx1: Edit files faster - jmp to the next one.
@@ -47,6 +90,105 @@ my constant SENTENCES = %(
     'cli.needs-a-terminal'   => 'nx1 needs a terminal to draw on and a keyboard to read: run it without a pipe or redirect',
     'cli.one-file'           => 'nx1 edits one file at a time: nx1 <file>',
     'cli.no-such-option'     => 'nx1 has no option [-option-]: nx1 help shows what it takes (a file of that name is nx1 ./[-option-])',
+
+    'cli.help-moves'         => HELP-MOVES,
+    'cli.help-mcp'           => HELP-MCP,
+    'cli.no-such-page'       => 'nx1 help has no page on [-page-]: nx1 help, nx1 help moves or nx1 help mcp',
+    'cli.find-needs-words'   => 'nx1 find needs a file and what to look for: nx1 find <file> <text>',
+    'cli.needs-a-file'       => 'nx1 [-move-] needs a file: [-usage-] (a file of that name is nx1 ./[-move-])',
+    'cli.replace-needs-both' => 'nx1 replace needs the text to go and the text to come: nx1 replace <file> <old> <new>',
+    'cli.no-such-lines'      => 'nx1 [-move-]: [-words-] names no lines: 12 is a line, and 10-40 a run of them',
+    'cli.too-many-words'     => 'nx1 [-move-] takes no more than this: [-usage-]',
+
+    # a move by name, done on a file from the command line: what can stop it
+    'on-a-file.failed'         => 'nx1 [-move-]: [-path-]: [-complaint-]',
+    'on-a-file.no-such-file'   => 'there is no such file',
+    'on-a-file.has-changed'    => 'it has changed since it was read: read it again, then make the change',
+    'on-a-file.no-such-lines'  => 'it has no [-lines-]',
+    'added.could-not-run'      => '[-program-] could not be run',
+    'added.said-nothing'       => 'it ended with [-ended-] and said nothing',
+    'added.wrote-no-text'      => 'what it wrote is not text in UTF-8',
+    'find.needs-words'         => 'there is nothing to look for',
+    'find.title.one'           => 'nx1 find: [-path-], 1 place for [-words-]',
+    'find.title.many'          => 'nx1 find: [-path-], [-count-] places for [-words-]',
+    'find.title-none'          => 'nx1 find: [-path-] has no [-words-]',
+    'find.next'                => 'next:  nx1 +[-line-],[-column-] [-path-]     opens it at the first',
+
+    # nx1 as tools for a program: what each tool does and takes, and what
+    # is said to a program that asks wrongly
+    'mcp.instructions'         => 'nx1 edits text files a line-true change at a time. show a file before changing it, and hand its stamp back with the change. Each change is kept for the person to step back through in nx1, and undo takes the last one back.',
+    'mcp.about.show'           => 'Show a file\'s lines, numbered from first, with a stamp of the file as read.',
+    'mcp.about.find'           => 'Say where some text is in a file: each hit\'s line, column and text. Words are found whatever their capitals; with regex, sought is a Raku regex and means exactly what it says.',
+    'mcp.about.replace'        => 'Swap one stretch of text in a file for another. old must be there exactly once, unless all is set; with regex, old is a Raku regex and what it matches goes. Answers with the lines that went and came.',
+    'mcp.about.undo'           => 'Take back the last change made to a file by one of these tools, if the lines it left are still as it left them.',
+    'mcp.about.moves'          => 'List every move nx1 does to a file by name, the person\'s own included.',
+    'mcp.about.added'          => 'A move added by the person: [-about-]. It works on the lines named, or all of them, and undo takes it back.',
+    'mcp.about.added-unsaid'   => 'A move added by the person, which does not say what it does. It works on the lines named, or all of them, and undo takes it back.',
+    'mcp.takes.file'           => 'The path of the file.',
+    'mcp.takes.lines'          => 'The lines to work on: "12" is a line and "10-40" a run of them. Left out, all of them.',
+    'mcp.takes.sought'         => 'What to look for.',
+    'mcp.takes.old'            => 'The text to go, exactly as it stands in the file.',
+    'mcp.takes.new'            => 'The text to take its place, as it is.',
+    'mcp.takes.all'            => 'Swap it wherever it is, and not only where it is once.',
+    'mcp.takes.regex'          => 'Read what is looked for as a Raku regex. It may not hold code: no block, variable or call.',
+    'mcp.takes.stamp'          => 'The stamp show gave: the change is made only if the file is still as it was read.',
+    'mcp.takes.words'          => 'Words for the move itself, as its program takes them.',
+    'mcp.needs-text'           => 'the tool needs [-name-], as text',
+    'mcp.no-such-lines'        => '[-words-] names no lines: "12" is a line, and "10-40" a run of them',
+    'mcp.not-json'             => 'the message is not JSON',
+    'mcp.not-a-request'        => 'the message is not a request: it has no method',
+    'mcp.no-such-method'       => 'nx1 has no method [-method-]',
+    'mcp.no-such-tool'         => 'nx1 has no tool [-tool-]: tools/list names them',
+    'pattern.is-empty'         => 'the pattern is empty',
+    'pattern.not-a-regex'      => 'Raku does not take the pattern: [-says-]',
+    'pattern.not-taken'        => 'the pattern is not a Raku regex nx1 takes, at: [-not-read-] (it takes text, classes, groups and counts, and nothing that runs code)',
+    'replace.needs-old'        => 'the text to go is empty',
+    'replace.not-found'        => '"[-old-]" is not in it',
+    'replace.found-several'    => '"[-old-]" is in it [-count-] times: give more of the text around the one meant, or add --all',
+    'undo.nothing-kept'        => 'no change made from the command line is kept for it',
+    'undo.text-has-moved-on'   => 'the lines that [-move-] changed have been changed since, so it is left as it is',
+
+    # ... and the receipt for one that was done
+    'receipt.title'            => 'nx1 [-move-]: [-path-]',
+    'receipt.changed'          => 'changed    [-lines-]',
+    'receipt.changed-to.one'   => 'changed    [-lines-], now 1 line',
+    'receipt.changed-to.many'  => 'changed    [-lines-], now [-count-] lines',
+    'receipt.added.one'        => 'added      1 line at line [-line-]',
+    'receipt.added.many'       => 'added      [-count-] lines at line [-line-]',
+    'receipt.removed'          => 'removed    [-lines-]',
+    'receipt.went'             => '- [-text-]',
+    'receipt.came'             => '+ [-text-]',
+    'receipt.more.one'         => '  ... and 1 more line',
+    'receipt.more.many'        => '  ... and [-count-] more lines',
+    'receipt.took-back'        => 'took back  [-move-], made [-made-at-]',
+    'receipt.not-kept'         => 'not kept   the change could not be written down, so nx1 undo cannot take it back',
+    'receipt.next-undo'        => 'next:  nx1 undo [-path-]     takes it back',
+    'receipt.unchanged'        => 'Nothing changed: [-move-] left it as it was.',
+    'receipt.done'             => 'Done: [-move-] changed it.',
+    'receipt.undone'           => 'Back as it was before [-move-].',
+
+    # `nx1 show`
+    'show.title'               => 'nx1 show: [-path-], [-lines-] of [-count-]',
+    'show.title-all.one'       => 'nx1 show: [-path-], its 1 line',
+    'show.title-all.many'      => 'nx1 show: [-path-], all [-count-] lines',
+    'show.title-empty'         => 'nx1 show: [-path-], which is empty',
+
+    # `nx1 moves`
+    'moves.title'              => 'nx1 moves: what nx1 does to a file by name',
+    'moves.built-in'           => 'built in',
+    'moves.added'              => 'added by you',
+    'moves.none-added'         => '  none yet',
+    'moves.about.show'         => 'print a file\'s lines, numbered',
+    'moves.about.find'         => 'say where some text is',
+    'moves.about.replace'      => 'swap one stretch of text for another',
+    'moves.about.undo'         => 'take back the last change made from here',
+    'moves.usage.show'         => 'nx1 show <file> [<lines>]',
+    'moves.usage.find'         => 'nx1 find <file> <text>',
+    'moves.usage.replace'      => 'nx1 replace <file> <old> <new>',
+    'moves.usage.undo'         => 'nx1 undo <file>',
+    'moves.usage.added'        => 'nx1 [-name-] <file> [<lines>]',
+    'moves.says-nothing'       => '(it does not say: # nx1-move: what it does)',
+    'moves.next'               => 'next:  nx1 help moves     how to add a move of your own',
 
     # `nx1 update`: the screen, and then what can go wrong, each with what to do
     'update.title'           => 'nx1 update: this is version [-version-]',
@@ -98,14 +240,14 @@ my constant SENTENCES = %(
     'remark.at-match'          => 'match [-number-] of [-count-] · next: line [-line-]',
     'remark.at-last-match'     => 'match [-number-] of [-count-], the last · next: round to line [-line-]',
     'remark.only-change'       => 'This is the only place changed',
-    'remark.at-change'         => 'change [-number-] of [-count-] · next: line [-line-]',
-    'remark.at-last-change'    => 'change [-number-] of [-count-], the last · next: round to line [-line-]',
-    'remark.no-changes'        => 'Nothing has been changed yet, so there is no next one: ^W searches',
+    'remark.at-change'         => 'change [-number-] of [-count-] · back: line [-line-]',
+    'remark.at-first-change'   => 'change 1 of [-count-], the first made · back: round to the latest, line [-line-]',
+    'remark.no-changes'        => 'Nothing has been changed yet, so there is no trail to step back along: ^W searches',
     'remark.only-changes-to-walk'  => 'Only your changes to walk so far: ^W searches for more',
     'remark.walking-matches.one'   => 'Next one: the 1 match of "[-needle-]"',
     'remark.walking-matches.many'  => 'Next one: the [-count-] matches of "[-needle-]"',
-    'remark.walking-changes.one'   => 'Next one: the 1 place changed',
-    'remark.walking-changes.many'  => 'Next one: the [-count-] places changed',
+    'remark.walking-changes.one'   => 'The trail: the 1 place changed · ^P steps back to it',
+    'remark.walking-changes.many'  => 'The trail: the [-count-] places changed · ^P steps back, the latest first',
     'remark.selected.one'      => '1 line selected · ^C copies it, ^K cuts it',
     'remark.selected.many'     => '[-count-] lines selected · ^C copies them, ^K cuts them',
     'remark.nothing-to-fold'   => 'No section here to fold: a section is the lines indented under a line',
@@ -122,6 +264,14 @@ my constant SENTENCES = %(
     'remark.location'          => 'line [-line-] of [-lines-], column [-column-] of [-columns-]',
     'remark.no-jmp'            => 'Cannot find [-command-]: zef install jmp, or name yours in NX1_JMP',
     'remark.read-again'        => 'Read [-path-] again: it changed on disk',
+    'remark.changes-to-walk.one'   => '1 place changed from the command line: ^P steps back to it',
+    'remark.changes-to-walk.many'  => '[-count-] places changed from the command line: ^P steps back',
+    'remark.no-such-move'      => 'No move called [-name-]: ^G shows the keys, and nx1 moves the ones added',
+    'remark.several-moves'     => '[-name-] could be [-moves-]: type more of it',
+    'remark.move-changed.one'  => '[-name-] changed 1 line · ^Z takes it back',
+    'remark.move-changed.many' => '[-name-] changed [-count-] lines · ^Z takes it back',
+    'remark.move-unchanged'    => '[-name-] left the lines as they were',
+    'remark.move-failed'       => '[-name-]: [-complaint-]',
     'remark.changed-on-disk'   => '[-path-] has changed on disk. Saving will ask before writing over it',
 
     # what a line that hides a folded section says after its text
@@ -158,6 +308,7 @@ my constant SENTENCES = %(
     'ask.replace-what'        => 'Search (to replace):',
     'ask.replace-with'        => 'Replace with:',
     'ask.replace-this'        => 'Replace this one?',
+    'ask.move-to-do'          => '>',
     'ask.line-and-column'     => 'Go to line (12, or 12,5 for a column too):',
 
     # files
@@ -173,7 +324,7 @@ my constant SENTENCES = %(
     'hint.read-file'          => 'Insert File',
     'hint.where-is'           => 'Search',
     'hint.go-to-file'         => 'Files',
-    'hint.previous-one'       => 'Previous',
+    'hint.previous-one'       => 'Back',
     'hint.open'               => 'Open',
     'hint.up-a-folder'              => 'Up a folder',
     'hint.close-list'         => 'Close',
@@ -186,6 +337,7 @@ my constant SENTENCES = %(
     'hint.go-to-line'         => 'Go To Line',
     'hint.next-one'           => 'Next One',
     'hint.jump'               => 'Jump',
+    'hint.do-a-move'          => 'What Next',
     'hint.accept'             => 'Accept',
     'hint.cancel'             => 'Cancel',
     'hint.yes'                => 'Yes',
@@ -224,14 +376,15 @@ my constant SENTENCES = %(
     'move.read-file'          => 'Read another file in at the cursor',
     'move.go-to-file'         => 'Go to another file, chosen from a list of the folder',
     'move.where-is'           => 'Search for some words',
-    'move.next-one'           => 'On to the next one: the next match, or place changed',
-    'move.previous-one'       => 'Back to the one before',
-    'move.other-trail'        => 'Walk the other trail: your changes, or the matches',
+    'move.next-one'           => 'On to the next one: the next match; or forward along the trail of changes',
+    'move.previous-one'       => 'Back to the one before: the match before; or the change made before, latest first',
+    'move.other-trail'        => 'Take up the other trail: the changes made, or the matches',
     'move.replace'            => 'Replace some words with others',
     'move.go-to-line'         => 'Go to a line, and a column of it',
     'move.fold'               => 'Fold the section here away, or open it again',
     'move.fold-all'           => 'Fold every section away, or open them all',
     'move.show-location'      => 'Say where the cursor is; copy, while lines are selected',
+    'move.do-a-move'          => 'What next? Do a move by name: one of these, or one you have added',
     'move.jump'               => 'Jump with jmp: search for the word at the cursor',
     'move.select-down'        => 'Select this line; again to take in the line below',
     'move.select-up'          => 'Select this line; again to take in the line above',

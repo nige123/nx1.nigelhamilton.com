@@ -10,9 +10,11 @@ use NX1::Words;
 
 #| The moves that walk a trail: on to the next one, and back to the one
 #| before. The trail in hand is the matches of the last search or, with
-#| nothing searched for, the places the text has been changed; a key puts
-#| one down and takes up the other. After each step the status line says
-#| which stop this is, of how many, and where the next one is.
+#| nothing searched for, the changes made; a key puts one down and takes
+#| up the other. Matches lie ahead, and the next one is further down the
+#| text. Changes lie behind, and stepping back goes to the latest, then
+#| the one made before it. After each step the status line says which
+#| stop this is, of how many, and where the step after it leads.
 unit class NX1::UI::Moves::Walking;
 
 my constant Place = NX1::Text::Place;
@@ -55,14 +57,21 @@ method !step (&direction) {
     $!screen.remark(phrase(self!words-at($trail, $stop),
         number => $trail.number-of($stop),
         count  => $trail.length,
-        line   => $trail.stop-after($stop).line + 1,
+        line   => self!leads-from($trail, $stop).line + 1,
     ));
 }
 
 #| the trail in hand, as the text stands now
 method !trail {
     return Trail.through(every-match($!editor.buffer, $!needle)) if $!walks-matches;
-    return Trail.through($!editor.places-changed);
+    return Trail.as-made($!editor.places-changed);
+}
+
+#| where a stop leads: matches on to the next one, changes back to the
+#| one made before
+method !leads-from (Trail $trail, Place $stop) {
+    return $trail.stop-after($stop) if $!walks-matches;
+    return $trail.stop-before($stop);
 }
 
 method !say-there-are-none {
@@ -70,13 +79,19 @@ method !say-there-are-none {
     $!screen.remark(phrase('remark.no-changes'));
 }
 
-#| the key to the words for a stop: the only one, the last one, or one
-#| with more after it
+#| the key to the words for a stop: the only one, the one at the end of
+#| its trail, or one with more to come
 method !words-at (Trail $trail, Place $stop --> Str) {
-    my $kind = $!walks-matches ?? 'match' !! 'change';
-    return 'remark.only-' ~ $kind    if $trail.length == 1;
-    return 'remark.at-last-' ~ $kind if $trail.ends-at($stop);
-    return 'remark.at-' ~ $kind;
+    return words-at-a-match($trail, $stop) if $!walks-matches;
+    return 'remark.only-change'     if $trail.length == 1;
+    return 'remark.at-first-change' if $trail.starts-at($stop);
+    return 'remark.at-change';
+}
+
+sub words-at-a-match (Trail $trail, Place $stop --> Str) {
+    return 'remark.only-match'    if $trail.length == 1;
+    return 'remark.at-last-match' if $trail.ends-at($stop);
+    return 'remark.at-match';
 }
 
 #| the two ways along a trail from a place

@@ -1,0 +1,151 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+# nx1 as tools for a program: the messages `nx1 mcp` answers, the tools
+# it offers and what each says when called. Programs are written against
+# these, so the answers are pinned here.
+use v6;
+use lib 'lib';
+use lib 't/lib';
+
+use Test;
+use NX1::JSON;
+use NX1::MCP::Server;
+use NX1Test;
+
+plan 51;
+
+my $folder = scratch-folder();
+
+# nx1's own folders are in the scratch folder, so nothing of the
+# person's is read or written, here or by the nx1 the tests run
+%*ENV<XDG_STATE_HOME>  = $folder.add('state').Str;
+%*ENV<XDG_CONFIG_HOME> = $folder.add('config').Str;
+
+my $moves = $folder.add('config').add('nx1').add('moves');
+$folder.add('config').mkdir;
+$folder.add('config').add('nx1').mkdir;
+$moves.mkdir;
+$moves.add('sort-lines').spurt("#!/bin/sh\n# nx1-move: sort the lines\nsort \"\$@\"\n");
+$moves.add('sort-lines').chmod(0o755);
+
+sub file (Str $name, Str $text) {
+    my $path = $folder.add($name);
+    $path.spurt($text);
+    return $path.Str;
+}
+
+#| send a message, and read the answer
+sub ask (%message) {
+    return value-of-json(reply-to(json-of(%( jsonrpc => '2.0', |%message ))));
+}
+
+#| call a tool, and read what it said
+sub call (Str $name, %arguments) {
+    return ask(%( id => 9, method => 'tools/call', params => %( :$name, :%arguments ) ))<result>;
+}
+
+#| the facts in what a tool said
+sub facts-of ($said) {
+    return value-of-json($said<content>[0]<text>);
+}
+
+# --- saying hello
+
+my $hello = ask(%( id => 1, method => 'initialize', params => %( protocolVersion => '2025-03-26' ) ));
+is $hello<id>, 1, 'an answer carries the number of what it answers';
+is $hello<result><protocolVersion>, '2025-03-26', 'nx1 speaks the version of the protocol it is asked for';
+is ask(%( id => 1, method => 'initialize', params => %( protocolVersion => '1999-01-01' ) ))<result><protocolVersion>,
+    '2025-06-18', 'and offers one of its own when it does not know the one asked for';
+is $hello<result><serverInfo><name>, 'nx1', 'it says who it is';
+ok $hello<result><capabilities><tools>:exists, 'and that it has tools';
+ok $hello<result><instructions>.contains('stamp'), 'and how they are meant to be used';
+is ask(%( id => 'a', method => 'ping' ))<result>.elems, 0, 'a ping is answered with nothing';
+
+# --- what is not answered, and what is not understood
+
+is reply-to(json-of(%( jsonrpc => '2.0', method => 'notifications/initialized' ))), '', 'a notification is heard and not answered';
+is reply-to('{"jsonrpc":"2.0","id":4,"result":{}}'), '', 'nor is an answer to something nx1 never asked';
+is reply-to('   '), '', 'nor an empty line';
+my $not-json = value-of-json(reply-to('not json'));
+is $not-json<error><code>, -32700, 'a line that is not JSON is said to be that';
+nok $not-json<id>.defined, 'with no number, since none could be read';
+is value-of-json(reply-to('[1, 2]'))<error><code>, -32600, 'JSON that is not a message is not a request';
+is ask(%( id => 5, method => 'resources/list' ))<error><code>, -32601, 'a method nx1 does not have is said to be that';
+is ask(%( id => 6, method => 'tools/call', params => %( name => 'juggle' ) ))<error><code>, -32602, 'and so is a tool it does not have';
+
+# --- the tools offered
+
+my @tools = ask(%( id => 2, method => 'tools/list' ))<result><tools>.list;
+is @tools.map({ .<name> }).join(' '), 'show find replace undo moves sort-lines', 'the tools are nx1\'s own moves, then the ones the person added';
+my $replace = @tools.first({ .<name> eq 'replace' });
+is $replace<inputSchema><type>, 'object', 'a tool says what it takes';
+is $replace<inputSchema><required>.join(' '), 'file old new', 'which of those it cannot do without';
+is $replace<inputSchema><properties><all><type>, 'boolean', 'and the kind of each';
+ok $replace<inputSchema><properties><regex><description>.contains('may not hold code'), 'a regex is said to take no code';
+is @tools.first({ .<name> eq 'moves' })<inputSchema><properties>.elems, 0, 'a tool that takes nothing says so';
+my $added = @tools.first({ .<name> eq 'sort-lines' });
+ok $added<description>.contains('sort the lines'), 'an added move says what it does in its own words';
+is $added<inputSchema><properties><words><items><type>, 'string', 'and takes words of its own';
+
+# --- show and find: looking
+
+my $path  = file('a.md', "pear\napple\nthe cat sat\ncat 2026-12-28\n");
+my $shown = call('show', %( file => $path, lines => '1-2' ));
+nok $shown<isError>, 'show is done';
+is facts-of($shown)<schema>, 'nx1-show/1', 'and answers as the command line does with --json';
+is facts-of($shown)<text>.join('|'), 'pear|apple', 'with the lines asked for';
+my $stamp = facts-of($shown)<stamp>;
+is facts-of(call('show', %( file => $path, lines => 3 )))<text>.join('|'), 'the cat sat', 'a line can be named by its number alone';
+ok call('show', %( file => $path, lines => 'soon' ))<content>[0]<text>.contains('names no lines'), 'words that name no lines are refused';
+
+my $no-file = call('show', %( file => $folder.add('none.md').Str ));
+ok $no-file<isError>, 'a tool that cannot be done says it failed';
+ok $no-file<content>[0]<text>.starts-with('nx1 show: ') && $no-file<content>[0]<text>.ends-with('there is no such file'),
+    'in the one line the command line would print';
+
+my @hits = facts-of(call('find', %( file => $path, sought => 'CAT' )))<hits>.list;
+is @hits.map({ .<line> ~ ':' ~ .<column> }).join(' '), '3:5 4:1', 'find says where words are, capitals not told apart';
+@hits = facts-of(call('find', %( file => $path, sought => '\d ** 4 \- \d+', regex => True )))<hits>.list;
+is @hits.map({ .<line> ~ ':' ~ .<column> ~ ' ' ~ .<text> }).join('|'), '4:5 cat 2026-12-28', 'or where a Raku regex matches';
+my $refused = call('find', %( file => $path, sought => '{ say "PWNED" }', regex => True ));
+ok $refused<isError>, 'a regex that holds code is refused';
+ok $refused<content>[0]<text>.contains('nothing that runs code'), 'and nx1 says why';
+
+# --- replace, an added move, and undo: changing
+
+my $swapped = call('replace', %( file => $path, old => 'pear', new => 'plum', stamp => $stamp ));
+is facts-of($swapped)<after>.join('|'), 'plum', 'replace swaps the text, and answers with what came';
+is $path.IO.slurp, "plum\napple\nthe cat sat\ncat 2026-12-28\n", 'the file is changed';
+my $stale = call('replace', %( file => $path, old => 'plum', new => 'fig', stamp => $stamp ));
+ok $stale<isError>, 'a change with the stamp of the file as it was is not made';
+ok $stale<content>[0]<text>.contains('has changed since it was read'), 'and nx1 says the file has changed';
+is $path.IO.slurp.lines[0], 'plum', 'the file is as it was';
+
+my $by-regex = call('replace', %( file => $path, old => '<< cat >>', new => 'dog', regex => True, all => True ));
+is facts-of($by-regex)<after>.join('|'), 'the dog sat|dog 2026-12-28', 'replace swaps what a regex matches';
+my $several = call('replace', %( file => $path, old => '\d+', new => 'N', regex => True ));
+ok $several<content>[0]<text>.contains('is in it 3 times'), 'a regex that matches several times changes nothing without all';
+ok call('replace', %( file => $path, old => 'dog' ))<content>[0]<text>.contains('needs new'), 'a tool says what it was not given';
+
+my $sorted = call('sort-lines', %( file => $path, lines => '1-2' ));
+is facts-of($sorted)<after>.join('|'), 'apple|plum', 'a move the person added is a tool, on the lines named';
+is facts-of($sorted)<move>, 'sort-lines', 'under its own name';
+my $undone = call('undo', %( file => $path ));
+is facts-of($undone)<took-back>, 'sort-lines', 'undo takes the last change back';
+is $path.IO.slurp.lines[0 .. 1].join('|'), 'plum|apple', 'and the lines are as they were';
+is facts-of(call('moves', %()))<schema>, 'nx1-moves/1', 'moves lists the moves';
+
+# --- the command itself
+
+my $asked = (
+    json-of(%( jsonrpc => '2.0', id => 1, method => 'initialize', params => %( protocolVersion => '2025-06-18' ) )),
+    json-of(%( jsonrpc => '2.0', method => 'notifications/initialized' )),
+    json-of(%( jsonrpc => '2.0', id => 2, method => 'tools/call', params => %( name => 'show', arguments => %( file => $path ) ) )),
+).join("\n") ~ "\n";
+my ($exit, $out, $err) = nx1-fed($asked, 'mcp');
+is $exit, 0, 'nx1 mcp ends well when the program stops sending';
+is $out.lines.elems, 2, 'it answers each request with a line, and a notification with none';
+is value-of-json($out.lines[1])<id>, 2, 'each line is an answer';
+is $err, '', 'and nothing else is said';
+
+remove-folder($folder);

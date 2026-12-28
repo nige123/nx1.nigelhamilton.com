@@ -1,0 +1,65 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+#| A stretch of whole lines, which is what a move by name works on; and
+#| the difference between a text before and after, kept to the fewest lines.
+
+use v6;
+use lib 'lib';
+
+use Test;
+use NX1::Text::Difference;
+use NX1::Text::Stretch;
+
+plan 27;
+
+my constant Stretch = NX1::Text::Stretch;
+
+my @lines = 'a', 'b', 'c', 'd', '';
+
+# --- naming a stretch
+
+is Stretch.named-by('2').Str,    'line 2',        '12 names one line';
+is Stretch.named-by('2-3').Str,  'lines 2 to 3',  '10-40 names a run of them';
+is Stretch.named-by('2-3').first, 1, 'counted from 1 by people, and from 0 inside';
+nok Stretch.named-by('two').defined, 'words that are not numbers name no lines';
+nok Stretch.named-by('2-').defined,  'nor does half a run';
+
+is Stretch.all-of(@lines).Str, 'lines 1 to 4', 'all of a text leaves out the empty line after the last line break';
+is Stretch.all-of(('a', 'b')).Str, 'lines 1 to 2', 'and is every line of a text that does not end with one';
+is Stretch.all-of(('',)).line-count, 0, 'an empty text has no lines';
+
+ok  Stretch.named-by('3-4').is-in(@lines), 'a stretch the text has is in it';
+nok Stretch.named-by('4-5').is-in(@lines), 'one that runs past its last line is not';
+nok Stretch.named-by('0').is-in(@lines),   'there is no line 0';
+nok Stretch.named-by('3-2').is-in(@lines), 'and a run goes forwards';
+
+# --- its text, and new text in its place
+
+is Stretch.named-by('2-3').text-in(@lines), "b\nc\n", 'its text is its lines, each ended by a line break';
+is Stretch.named-by('2-3').put-into(@lines, "X\nY\nZ\n").join('|'), 'a|X|Y|Z|d|', 'new text takes the place of its lines';
+is Stretch.named-by('2-3').put-into(@lines, "X").join('|'), 'a|X|d|', 'text with no last line break is still a line';
+is Stretch.named-by('2-3').put-into(@lines, '').join('|'), 'a|d|', 'no text at all takes the lines away';
+is @lines.join('|'), 'a|b|c|d|', 'the lines given are left as they were';
+is Stretch.all-of(('a', 'b')).put-into(('a', 'b'), '').join('|'), '', 'a text is never left with no line at all';
+is Stretch.all-of(('',)).put-into(('',), "x\n").join('|'), 'x|', 'an empty text can be filled';
+
+# --- the difference between two texts
+
+my $change = change-between(('a', 'b', 'c', 'd', ''), ('a', 'X', 'Y', 'd', ''));
+is $change.line, 1, 'a change starts at the first line that differs';
+is $change.before.join('|'), 'b|c', 'it holds the lines that went';
+is $change.after.join('|'),  'X|Y', 'and the lines that came';
+
+$change = change-between(('a', 'b'), ('a', 'b', 'c'));
+is ($change.line, $change.before.elems, $change.after.join('|')).join(' '), '2 0 c', 'a line added is a change of no lines for one';
+
+$change = change-between(('a', 'b', 'c'), ('a', 'c'));
+is ($change.line, $change.before.join('|'), $change.after.elems).join(' '), '1 b 0', 'a line taken away is one line for none';
+
+$change = change-between(('a', 'a'), ('a',));
+is ($change.line, $change.before.join('|')).join(' '), '1 a', 'of two lines the same, the later is the one that went';
+
+nok change-between(('a', 'b'), ('a', 'b')).defined, 'two texts the same have no change between them';
+
+$change = change-between(('a', 'b', 'c'), ('x', 'b', 'y'));
+is ($change.line, $change.before.join('|'), $change.after.join('|')).join(' '), '0 a|b|c x|b|y', 'changes at both ends are one change that spans them';

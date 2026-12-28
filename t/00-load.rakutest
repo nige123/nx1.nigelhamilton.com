@@ -25,6 +25,14 @@ my @modules = <
     NX1::FileList            NX1::UI::Moves::Browsing NX1::Text::Token
     NX1::Programs            NX1::Update              NX1::Update::Checksum    NX1::Update::Outcome
     NX1::Update::OwnFile     NX1::Update::Release     NX1::CLI::Update
+    NX1::Folders             NX1::JSON                NX1::Text::Stretch       NX1::Text::Difference
+    NX1::Move::Added         NX1::Move::Shelf         NX1::Move::Replace       NX1::Move::Outcome
+    NX1::Move::OnAFile       NX1::Document::Journal   NX1::Document::Journal::Entry
+    NX1::CLI::Page           NX1::CLI::Receipt        NX1::CLI::ByName         NX1::CLI::Show
+    NX1::CLI::Moves          NX1::UI::Moves::ByName
+    NX1::JSON::Grammar       NX1::JSON::Values        NX1::Text::Pattern       NX1::Text::Pattern::Grammar
+    NX1::Move::Show          NX1::Move::Find          NX1::CLI::Find
+    NX1::MCP::Server         NX1::MCP::Tools
 >;
 
 plan @modules.elems;

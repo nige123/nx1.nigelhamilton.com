@@ -1,0 +1,182 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+# Moves by name on the command line: what each form asks for, and what
+# the command prints and exits with. Programs call these and read what
+# they print, so the output and the exit codes are pinned here.
+use v6;
+use lib 'lib';
+use lib 't/lib';
+
+use Test;
+use NX1::CLI::Receipt;
+use NX1::CLI::Request;
+use NX1::JSON;
+use NX1::Move::OnAFile;
+use NX1::Move::Replace;
+use NX1Test;
+
+plan 81;
+
+my $folder = scratch-folder();
+
+# nx1's own folders are in the scratch folder, so nothing of the
+# person's is read or written, here or by the nx1 the tests run
+%*ENV<XDG_STATE_HOME>  = $folder.add('state').Str;
+%*ENV<XDG_CONFIG_HOME> = $folder.add('config').Str;
+
+sub file (Str $name, Str $text) {
+    my $path = $folder.add($name);
+    $path.spurt($text);
+    return $path.Str;
+}
+
+my $moves = $folder.add('config').add('nx1').add('moves');
+$folder.add('config').mkdir;
+$folder.add('config').add('nx1').mkdir;
+$moves.mkdir;
+$moves.add('sort-lines').spurt("#!/bin/sh\n# nx1-move: sort the lines\nsort \"\$@\"\n");
+$moves.add('sort-lines').chmod(0o755);
+$moves.add('bad').spurt("#!/bin/sh\necho 'no good' >&2\nexit 2\n");
+$moves.add('bad').chmod(0o755);
+
+# --- what a command line asks for
+
+sub request (*@args) { NX1::CLI::Request.from(@args) }
+
+is request('show', 'f.md').wants, 'show', 'show asks to show a file';
+is request('show', 'f.md', '10-40').stretch.Str, 'lines 10 to 40', 'and takes the lines to show';
+ok request('show', 'f.md', '--json').as-json, '--json asks for the answer as JSON';
+ok request('show').complaint.contains('nx1 show <file>'), 'show with no file says how it is asked for';
+ok request('show').complaint.contains('nx1 ./show'), 'and how to edit a file of that name';
+ok request('show', 'f.md', 'soon').complaint.contains('names no lines'), 'words that name no lines are refused';
+
+is request('replace', 'f.md', 'cat', 'dog').words.join('|'), 'cat|dog', 'replace takes the text to go and the text to come';
+ok request('replace', 'f.md', 'cat', 'dog', '--all').everywhere, '--all asks for it wherever it is';
+is request('replace', 'f.md', 'a', 'b', '--stamp=12-3').stamp, '12-3', '--stamp gives the stamp the file must still have';
+is request('replace', 'f.md', '--', '--all', '-x').words.join('|'), '--all|-x', 'after --, text that starts with a hyphen is text';
+nok request('replace', 'f.md', '--', '--all', '-x').everywhere, 'and no option';
+ok request('replace', 'f.md', 'cat').complaint.contains('the text to go and the text to come'), 'replace needs both';
+
+is request('find', 'f.md', 'cat').wants, 'find', 'find asks where some text is';
+is request('find', 'f.md', 'cat').words.join('|'), 'cat', 'and takes what to look for';
+ok request('find', 'f.md', '\d+', '--regex').as-pattern, '--regex says it is a Raku regex';
+ok request('find', 'f.md').complaint.contains('nx1 find <file> <text>'), 'find needs something to look for';
+ok request('replace', 'f.md', 'a', 'b', '--regex').as-pattern, 'replace takes a regex too';
+is request('mcp').wants, 'mcp', 'mcp asks for the moves to be served as tools';
+is request('help', 'mcp').wants, 'help-mcp', 'help mcp asks for the page on that';
+
+is request('undo', 'f.md').wants, 'undo', 'undo asks to take a change back';
+is request('moves').wants, 'moves', 'moves asks for the moves';
+is request('help', 'moves').wants, 'help-moves', 'help moves asks for the page on moves';
+ok request('help', 'cheese').complaint.contains('no page on cheese'), 'help has no other page';
+
+is request('sort-lines', 'f.md').wants, 'added', 'a move the person added is asked for by its name';
+is request('sort-lines', 'f.md').move, 'sort-lines', 'the request says which';
+is request('sort-lines', 'f.md', '3-9', '-r').stretch.Str, 'lines 3 to 9', 'it takes the lines to work on';
+is request('sort-lines', 'f.md', '3-9', '-r').words.join('|'), '-r', 'and words of its own after them';
+is request('sort-lines', 'f.md', '-r').words.join('|'), '-r', 'or with no lines named';
+is request('sort-lines').wants, 'edit', 'alone, the name of an added move is a file to edit';
+is request('juggle', 'f.md').wants, 'nothing', 'a name nobody has added is not a move: that is two files';
+
+# --- the receipt
+
+my $path    = file('receipt.md', "the cat sat\non the mat\nthe end\n");
+my $outcome = NX1::Move::OnAFile.new(:$path).do(NX1::Move::Replace.new(old => 'cat', with => 'dog'));
+my @receipt = receipt-lines($outcome);
+is @receipt[0], "nx1 replace: $path", 'a receipt starts with its title: the move and the file';
+is @receipt[2], 'changed    line 1', 'then which lines changed';
+is @receipt[3, 4].join('|'), '- the cat sat|+ the dog sat', 'what went and what came';
+is @receipt[@receipt.end], "next:  nx1 undo $path     takes it back", 'and ends with the one next step';
+ok receipt-as-json($outcome).contains('"schema":"nx1-change/1"'), 'as JSON it names its schema';
+ok receipt-as-json($outcome).contains('"before":["the cat sat"]'), 'and holds the same facts';
+
+$outcome = NX1::Move::OnAFile.new(:$path).do(NX1::Move::Replace.new(old => "on the mat\n", with => ''));
+is receipt-lines($outcome)[2], 'removed    line 2', 'lines taken away are said to be removed';
+$outcome = NX1::Move::OnAFile.new(:$path).do(NX1::Move::Replace.new(old => "the end\n", with => "the end\nreally\ntruly\n"));
+is receipt-lines($outcome)[2], 'added      2 lines at line 3', 'lines put in are said to be added';
+$outcome = NX1::Move::OnAFile.new(:$path).undo;
+ok receipt-lines($outcome)[2].starts-with('took back  replace, made 20'), 'an undo says what it took back, and when it was made';
+ok receipt-lines($outcome)[2].ends-with(' UTC'), 'in a time a person can read';
+is receipt-lines($outcome).tail, 'Back as it was before replace.', 'and that things are as they were';
+
+is json-of(%( b => ('x"y', "t\tz"), a => 1, c => True )), '{"a":1,"b":["x\"y","t\tz"],"c":true}'.subst("\t", '\t'), 'JSON is written with its parts in order of name';
+
+# --- the command itself
+
+$path = file('notes.md', "the cat sat\non the mat\nthe end\n");
+
+my ($exit, $out, $err) = nx1('show', $path);
+is $exit, 0, 'nx1 show exits successfully';
+is $out, "1\tthe cat sat\n2\ton the mat\n3\tthe end\n", 'into a pipe it prints each line alone: its number, a tab, its text';
+
+($exit, $out, $err) = nx1('show', $path, '2-3', '--json');
+ok $out.contains('"schema":"nx1-show/1"'), 'as JSON it names its schema';
+ok $out.contains('"text":["on the mat","the end"]'), 'holds the lines asked for';
+ok $out.contains('"first":2') && $out.contains('"lines":3'), 'says where they start, and how many lines the file has';
+my $stamp = ($out ~~ / '"stamp":"' (<-["]>+) '"' /)[0].Str;
+ok $stamp ne '', 'and gives the stamp of the file as it was read';
+
+($exit, $out, $err) = nx1('show', $path, '7');
+is $exit, 1, 'lines the file does not have exit with 1';
+is $err.chomp, "nx1 show: $path: it has no line 7", 'with one line on standard error that says so';
+is $out, '', 'and nothing on standard output';
+
+($exit, $out, $err) = nx1('replace', $path, 'cat', 'dog', "--stamp=$stamp");
+is $exit, 0, 'nx1 replace exits successfully';
+is $path.IO.slurp, "the dog sat\non the mat\nthe end\n", 'and the file is changed';
+is $out.lines[0], "nx1 replace: $path", 'its receipt starts with its title';
+ok $out.contains("next:  nx1 undo $path"), 'and says how to take the change back';
+
+($exit, $out, $err) = nx1('replace', $path, 'dog', 'cow', "--stamp=$stamp");
+is $exit, 1, 'a change to a file that has changed since it was read exits with 1';
+ok $err.contains('changed since it was read'), 'and says why';
+is $path.IO.slurp, "the dog sat\non the mat\nthe end\n", 'and the file is as it was';
+
+($exit, $out, $err) = nx1('sort-lines', $path, '--json');
+is $exit, 0, 'a move the person added is run by its name';
+is $path.IO.slurp, "on the mat\nthe dog sat\nthe end\n", 'and changes the file';
+ok $out.contains('"move":"sort-lines"') && $out.contains('"happened":"changed"'), 'its receipt as JSON says what happened';
+
+($exit, $out, $err) = nx1('bad', $path);
+is $exit, 1, 'an added move that ends badly exits with 1';
+is $err.chomp, "nx1 bad: $path: no good", 'and what it said is the complaint';
+
+($exit, $out, $err) = nx1('undo', $path);
+is $path.IO.slurp, "the dog sat\non the mat\nthe end\n", 'nx1 undo takes the last change back';
+ok $out.contains('took back  sort-lines'), 'and says which move that was';
+
+($exit, $out, $err) = nx1('moves');
+ok $out.contains('show') && $out.contains('nx1 replace <file> <old> <new>'), 'nx1 moves lists its own moves, and how each is asked for';
+ok $out.contains('sort-lines  sort the lines'), 'and the ones the person has added, with what each does';
+ok $out.lines.tail.contains('nx1 help moves'), 'and ends with where to learn to add one';
+
+($exit, $out, $err) = nx1('moves', '--json');
+ok $out.contains('"schema":"nx1-moves/1"') && $out.contains('"kind":"added"'), 'as JSON, for a program that wants to know what it can ask for';
+
+($exit, $out, $err) = nx1('help', 'moves');
+ok $out.contains('# nx1-move: sort the lines') && $out.lines.elems <= 20, 'nx1 help moves shows how to add a move, in a screen that fits';
+
+# --- find, a regex, and the tools
+
+my $sought = file('find.md', "pear\nThe cat sat\ncat 2026-12-28\n");
+($exit, $out, $err) = nx1('find', $sought, 'CAT');
+is $out, "2\t5\tThe cat sat\n3\t1\tcat 2026-12-28\n", 'into a pipe, nx1 find prints each place: its line, its column, its text';
+is $exit, 0, 'and ends well';
+($exit, $out, $err) = nx1('find', $sought, '\d ** 4', '--regex', '--json');
+ok $out.contains('"hits":[{"column":5,"line":3,"text":"cat 2026-12-28"}]'), '--regex looks for a Raku regex, and --json says where as JSON';
+ok $out.contains('"schema":"nx1-find/1"'), 'under a schema of its own';
+($exit, $out, $err) = nx1('find', $sought, 'zebra');
+is "$exit|$out", '0|', 'text that is not there is no failure: there are no places to print';
+($exit, $out, $err) = nx1('find', $sought, '{ say "PWNED" }', '--regex');
+is "$exit|$out", '1|', 'a regex that holds code is refused, and nothing is printed';
+ok $err.contains('nothing that runs code'), 'with the reason on standard error';
+($exit, $out, $err) = nx1('replace', $sought, '<< cat >>', 'dog', '--regex', '--all', '--json');
+ok $out.contains('"after":["The dog sat","dog 2026-12-28"]'), 'nx1 replace --regex swaps what a regex matches';
+is $sought.IO.slurp, "pear\nThe dog sat\ndog 2026-12-28\n", 'in the file';
+
+($exit, $out, $err) = nx1('help', 'mcp');
+ok $out.contains('nx1 mcp') && $out.lines.elems <= 20, 'nx1 help mcp says how a program starts nx1, in a screen that fits';
+($exit, $out, $err) = nx1('mcp');
+is "$exit|$out|$err", '0||', 'nx1 mcp with nothing sent says nothing, and ends well';
+
+remove-folder($folder);

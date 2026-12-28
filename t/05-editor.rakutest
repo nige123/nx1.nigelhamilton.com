@@ -8,7 +8,7 @@ use NX1::Editor;
 use NX1::Text::Buffer;
 use NX1::Text::Place;
 
-plan 63;
+plan 68;
 
 my constant Place = NX1::Text::Place;
 
@@ -42,6 +42,21 @@ is text-of($editor), 'helloorl', 'Backspace at the very start does nothing';
 $editor.go-to-end;
 $editor.erase-after;
 is text-of($editor), 'helloorl', 'Delete at the very end does nothing';
+
+# --- swapping whole lines, as a move done by name does
+$editor = editor-of('one', 'two', 'three', 'four');
+$editor.swap-lines(1, 2, ('TWO', 'and a half', 'THREE'));
+is $editor.buffer.lines.join('|'), 'one|TWO|and a half|THREE|four', 'some whole lines are swapped for others';
+is $editor.cursor.Str, '2:1', 'and the cursor is at the first of them';
+$editor.undo;
+is $editor.buffer.lines.join('|'), 'one|two|three|four', 'it is one change, which undo takes back';
+$editor.swap-lines(4, 0, ('five',));
+is $editor.buffer.lines.join('|'), 'one|two|three|four|five', 'lines can be put in where there were none';
+$editor.go-to(Place.at(1, 0));
+$editor.select-down;
+$editor.select-down;
+is $editor.lines-selected.Str, 'lines 2 to 3', 'the lines selected are a stretch of whole lines';
+$editor.stop-selecting;
 
 # --- moving
 $editor = editor-of('a long first line', 'x', 'another long line');

@@ -7,6 +7,7 @@ use NX1::Text::Columns;
 use NX1::Text::History;
 use NX1::Text::Place;
 use NX1::Text::Span;
+use NX1::Text::Stretch;
 
 #| One sitting at a text: the text, the cursor in it, what has been cut, and
 #| every change so far. Each thing a key can do to the text is a method here
@@ -140,6 +141,15 @@ method replace (Place $at, Int $characters, Str $with) {
     });
 }
 
+#| Swap so many whole lines for others, as one change: what a move done
+#| by name makes of the lines it was given.
+method swap-lines (Int $first, Int $count, @with) {
+    self!change($first, $first + $count - 1, '', {
+        $!buffer.replace-lines($first, $count, @with);
+        $!cursor = $!buffer.nearest-to($first, 0);
+    });
+}
+
 # ----------------------------------------------------------------- selecting
 
 #| Select whole lines. The first press selects the cursor's line; each
@@ -171,6 +181,14 @@ method has-selection (--> Bool) {
 method selected-line-count (--> Int) {
     return 0 without $!selected-from;
     return abs($!cursor.line - $!selected-from) + 1;
+}
+
+#| the lines selected, as whole lines from a first to a last
+method lines-selected {
+    return NX1::Text::Stretch.new(
+        first => min($!selected-from, $!cursor.line),
+        last  => max($!selected-from, $!cursor.line),
+    );
 }
 
 #| the lines selected, as a stretch of the text with their line breaks
@@ -269,6 +287,12 @@ method redo {
 }
 
 # ------------------------------------------------------------------ saving
+
+#| The text was changed at these places before this sitting began, from
+#| the command line: they are places changed too, to be walked like the rest.
+method note-changes-made-earlier (@places) {
+    $!history.begin-with-places(@places);
+}
 
 #| the places the text stands changed at in this sitting
 method places-changed {

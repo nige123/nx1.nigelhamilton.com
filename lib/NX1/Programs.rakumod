@@ -10,6 +10,10 @@ unit module NX1::Programs;
 # as NX1::Settings::PATH-SEPARATOR as a call when an operator follows it.
 my constant PATH-SEPARATOR = NX1::Settings::PATH-SEPARATOR;
 my constant NOT-RUN        = NX1::Settings::NOT-RUN;
+my constant SHELL          = NX1::Settings::SHELL;
+my constant SET-VARIABLES  = NX1::Settings::SET-VARIABLES;
+my constant FILTER-SCRIPT  = NX1::Settings::FILTER-SCRIPT;
+my constant FILTER-FOLDER  = NX1::Settings::FILTER-FOLDER;
 
 #| where a program named alone is along the path, as a shell would find
 #| it; none when it is not there
@@ -37,8 +41,39 @@ sub answer-of (*@command) is export {
     return ($ran.exitcode, $said);
 }
 
+#| Run a program as a filter: it reads some text, and what it writes is
+#| the answer. It is told things as variables of its own. The answer is
+#| how it ended, what it wrote, and what it said went wrong. A program
+#| that could not be given the text ends with NOT-RUN.
+sub filter-through (Str $text, @command, %told) is export {
+    my $folder = $*TMPDIR.add(FILTER-FOLDER ~ $*PID ~ '-' ~ (^1_000_000).pick);
+    return (NOT-RUN, '', '') without try $folder.mkdir;
+
+    my $answer = answer-of-the-filter($folder, $text, @command, %told);
+    try .unlink for $folder.dir;
+    try $folder.rmdir;
+    return $answer;
+}
+
+#| the filter run in a folder of its own: its text, its answer and its
+#| complaint are each a file there, which the shell joins it to
+sub answer-of-the-filter (IO::Path $folder, Str $text, @command, %told) {
+    my $in  = $folder.add('in');
+    my $out = $folder.add('out');
+    my $err = $folder.add('err');
+    return (NOT-RUN, '', '') without try $in.spurt($text);
+
+    my @variables = %told.sort.map({ .key ~ '=' ~ .value });
+    my $ran = try run SHELL, '-c', FILTER-SCRIPT, SHELL, $in.Str, $out.Str, $err.Str, SET-VARIABLES, |@variables, |@command;
+    return (NOT-RUN, '', '') without $ran;
+
+    my $wrote = try $out.slurp;
+    my $said  = (try $err.slurp) // '';
+    return ($ran.exitcode, $wrote, $said);
+}
+
 #| the folders a command is looked for in
-sub folders-on-the-path {
+sub folders-on-the-path is export {
     my @folders = (%*ENV<PATH> // '').split(PATH-SEPARATOR).grep({ $_ ne '' });
     return @folders.map({ .IO }).List;
 }

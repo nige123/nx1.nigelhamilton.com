@@ -11,7 +11,7 @@ use NX1::Settings;
 use NX1::UI;
 use NX1Test;
 
-plan 136;
+plan 155;
 
 my $folder = scratch-folder();
 
@@ -156,17 +156,20 @@ sub file (Str $name, $text?) {
 
     my @changes = (|type('A'), |press('down', 'down'), |type('B'), |press('down'), |type('C'));
     ($ui, $terminal) = edit-with((|@changes, |press('ctrl-n', 'ctrl-x'), |type('n')), :$path);
-    is $ui.editor.cursor.Str, '1:2', 'with nothing searched for, ^N goes round the places changed';
-    ok $terminal.screen-before(1)[21].contains('change 1 of 3 · next: line 3'), 'and says which change it is';
+    is $ui.editor.cursor.Str, '1:2', 'with nothing searched for, ^N goes forward along the changes, from the first made';
+    ok $terminal.screen-before(1)[21].contains('change 1 of 3, the first made · back: round to the latest, line 4'), 'and says which change it is';
 
-    ($ui, $terminal) = edit-with((|@changes, |press('ctrl-p', 'ctrl-p', 'ctrl-x'), |type('n')), :$path);
-    is $ui.editor.cursor.Str, '1:2', '^P goes back through them';
+    ($ui, $terminal) = edit-with((|@changes, |press('up', 'ctrl-p', 'ctrl-x'), |type('n')), :$path);
+    is $ui.editor.cursor.Str, '4:4', '^P steps back to the latest change';
+    ok $terminal.screen-before(1)[21].contains('change 3 of 3 · back: line 3'), 'and says where the step back from it leads';
+    ($ui, $terminal) = edit-with((|@changes, |press('up', 'ctrl-p', 'ctrl-p', 'ctrl-p', 'ctrl-x'), |type('n')), :$path);
+    is $ui.editor.cursor.Str, '1:2', 'and on back through them, in the order they were made';
 
     my @searched = (|@changes, |press('ctrl-w'), |type('cat'), |press('enter'));
     ($ui, $terminal) = edit-with((|@searched, |press('ctrl-b', 'ctrl-n', 'ctrl-x'), |type('n')), :$path);
     ok $terminal.screen-before(1)[21].contains('change '), '^B puts the matches down and takes up the changes';
     ($ui, $terminal) = edit-with((|@searched, |press('ctrl-b', 'ctrl-x'), |type('n')), :$path);
-    ok $terminal.screen-before(1)[21].contains('Next one: the 3 places changed'), 'and says which trail is in hand';
+    ok $terminal.screen-before(1)[21].contains('The trail: the 3 places changed'), 'and says which trail is in hand';
 
     ($ui, $terminal) = edit-with((|press('ctrl-b', 'ctrl-x'),), :$path);
     ok $terminal.status-line.contains('Only your changes to walk'), 'before any search there is only the one trail';
@@ -185,7 +188,7 @@ sub file (Str $name, $text?) {
     ($ui, $terminal) = edit-with((|type('to'), |press('tab', 'tab', 'ctrl-x'), |type('n')), :$path);
     is $ui.editor.buffer.line(0), 'tokeniser', 'Tab again swaps it for the next one';
 
-    ($ui, $terminal) = edit-with((|type('to'), |press('ctrl-]', 'tab', 'tab', 'ctrl-x'), |type('n')), :$path);
+    ($ui, $terminal) = edit-with((|type('to'), |press('tab', 'tab', 'tab', 'ctrl-x'), |type('n')), :$path);
     is $ui.editor.buffer.line(0), 'to', 'after the last comes the word as it was typed';
 
     ($ui, $terminal) = edit-with((|type('zz'), |press('tab', 'ctrl-x'), |type('n')), :$path);
@@ -493,6 +496,85 @@ sub file (Str $name, $text?) {
     is $terminal.times-given-back, 1, 'and keeps the terminal';
 
     %*ENV{JMP-VARIABLE}:delete;
+}
+
+# --- a move done by name
+{
+    # nx1's own folders are in the scratch folder: nothing of the person's is read or written
+    %*ENV<XDG_STATE_HOME>  = $folder.add('state').Str;
+    %*ENV<XDG_CONFIG_HOME> = $folder.add('config').Str;
+
+    #| a move the person has added: a program in the moves folder
+    sub added-move (Str $name, Str $script) {
+        my $moves = $folder.add('config').add('nx1').add('moves');
+        $moves.parent.parent.mkdir;
+        $moves.parent.mkdir;
+        $moves.mkdir;
+        $moves.add($name).spurt("#!/bin/sh\n$script\n");
+        $moves.add($name).chmod(0o755);
+    }
+
+    added-move('sort-lines', 'sort');
+    added-move('shout', 'tr a-z A-Z');
+    added-move('show-where', 'echo "$NX1_FIRST_LINE-$NX1_LAST_LINE at $NX1_LINE,$NX1_COLUMN"');
+    added-move('bad', 'echo "no good" >&2; exit 2');
+
+    my $path = file('by-name.txt', "pear\napple\nfig\n");
+    my ($ui, $terminal) = edit-with((|press('ctrl-]'), |type('sort-lines'), |press('enter', 'ctrl-s', 'ctrl-x')), :$path);
+    is $path.IO.slurp, "apple\nfig\npear\n", 'a move done by name is given all the lines, and what it writes takes their place';
+    ok $terminal.screen-before(1).join("\n").contains('sort-lines changed 3 lines'), 'and nx1 says what it changed';
+
+    $path = file('by-name-2.txt', "pear\napple\nfig\n");
+    edit-with((|press('ctrl-]'), |type('sort-lines'), |press('enter', 'ctrl-z', 'ctrl-s', 'ctrl-x')), :$path);
+    is $path.IO.slurp, "pear\napple\nfig\n", 'undo takes the whole of it back';
+
+    edit-with((|press('down', 'shift-down', 'shift-down', 'ctrl-]'), |type('shout'), |press('enter', 'ctrl-s', 'ctrl-x')), :$path);
+    is $path.IO.slurp, "pear\nAPPLE\nFIG\n", 'with lines selected, it is given those lines only';
+
+    edit-with((|press('ctrl-]'), |type('sho'), |press('enter', 'ctrl-s', 'ctrl-x')), :$path);
+    is $path.IO.slurp, "pear\nAPPLE\nFIG\n", 'the start of a name that several moves share does nothing';
+    ($ui, $terminal) = edit-with((|press('ctrl-]'), |type('sho'), |press('enter', 'ctrl-x')), :$path);
+    ok $terminal.status-line.contains('sho could be') && $terminal.status-line.contains('shout'), 'and nx1 says which it could be';
+
+    edit-with((|press('ctrl-]'), |type('shou'), |press('enter', 'ctrl-s', 'ctrl-x')), :$path);
+    is $path.IO.slurp, "PEAR\nAPPLE\nFIG\n", 'the start of a name that only one move has is enough';
+
+    ($ui, $terminal) = edit-with((|press('down', 'right', 'ctrl-]'), |type('show-where'), |press('enter', 'ctrl-x'), |type('n')), :$path);
+    is $ui.editor.buffer.line(0), '1-3 at 2,2', 'a move is told the lines it was given and where the cursor is';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-]'), |type('bad'), |press('enter', 'ctrl-x')), :$path);
+    ok $terminal.status-line.contains('bad: no good'), 'a move that ends badly says why';
+    is $ui.editor.buffer.line(0), 'PEAR', 'and changes nothing';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-]'), |type('juggle'), |press('enter', 'ctrl-x')), :$path);
+    ok $terminal.status-line.contains('No move called juggle'), 'a name no move has is said to be none';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-]'), |type('go-to-end'), |press('enter', 'ctrl-x')), :$path);
+    is $ui.editor.cursor.Str, '4:1', 'one of nx1\'s own moves can be done by name too';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-]', 'ctrl-c', 'ctrl-x'),), :$path);
+    ok $terminal.status-line.contains('Cancelled'), 'and the question can be cancelled';
+}
+
+# --- changes made from the command line are walked in the editor
+{
+    use NX1::Move::OnAFile;
+    use NX1::Move::Replace;
+
+    my $path = file('walked.txt', "one\ntwo\nthree\nfour\n");
+    NX1::Move::OnAFile.new(:$path).do(NX1::Move::Replace.new(old => 'two', with => 'TWO'));
+    NX1::Move::OnAFile.new(:$path).do(NX1::Move::Replace.new(old => 'four', with => 'FOUR'));
+
+    my ($ui, $terminal) = edit-with((|press('ctrl-p', 'ctrl-x'),), :$path);
+    ok $terminal.screen-before(1).join("\n").contains('2 places changed from the command line: ^P steps back'), 'opening a file says how many places were changed in it from the command line';
+    is $ui.editor.cursor.Str, '4:1', '^P steps back to the latest of them';
+    NX1::Move::OnAFile.new(:$path).do(NX1::Move::Replace.new(old => 'one', with => 'ONE'));
+    NX1::Move::OnAFile.new(:$path).do(NX1::Move::Replace.new(old => 'three', with => 'THREE'));
+    ($ui, $terminal) = edit-with((|press('ctrl-p', 'ctrl-p', 'ctrl-x'),), :$path);
+    is $ui.editor.cursor.Str, '1:1', 'and then to the one made before it';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-n', 'ctrl-x'),), :$path);
+    ok $terminal.status-line.contains('Nothing has been changed yet'), 'once shown, they are not shown again';
 }
 
 # --- Raku is highlighted

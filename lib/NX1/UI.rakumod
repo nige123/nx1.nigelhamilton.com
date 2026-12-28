@@ -13,6 +13,7 @@ use NX1::UI::Asker;
 use NX1::UI::Moves::Completing;
 use NX1::UI::Moves::Files;
 use NX1::UI::Moves::Browsing;
+use NX1::UI::Moves::ByName;
 use NX1::UI::Moves::Finding;
 use NX1::UI::Moves::Folding;
 use NX1::UI::Moves::Jumping;
@@ -25,10 +26,10 @@ use NX1::UI::View;
 use NX1::Words;
 
 #| The interface: it takes each key and has its move done. The moves on
-#| files, the moves that find, walk a trail, complete a word and jump are
-#| classes of their own, and a move that only changes the text is the
-#| editor's. The few here are about the sitting itself: leaving, the
-#| help, where the cursor is.
+#| files, the moves that find, walk a trail, complete a word, jump and
+#| do a move by name are classes of their own, and a move that only
+#| changes the text is the editor's. The few here are about the sitting
+#| itself: leaving, the help, where the cursor is.
 unit class NX1::UI;
 
 my constant Place = NX1::Text::Place;
@@ -58,6 +59,7 @@ has NX1::UI::Moves::Completing $!completing;    # completes the word being typed
 has NX1::UI::Moves::Folding    $!folding;       # folds sections away
 has NX1::UI::Moves::Browsing   $!browsing;      # goes to another file
 has NX1::UI::Moves::Jumping    $!jumping;       # jumps with jmp
+has NX1::UI::Moves::ByName     $!by-name;       # does a move by its name
 
 has NX1::Syntax::Highlighter $!highlighter = NX1::Syntax::Highlighter.new;
 
@@ -110,6 +112,12 @@ method !bring-in-those-who-do-moves {
         screen => $!screen,
         folds  => $!screen.view.folds,
     );
+    self!bring-in-those-who-go-elsewhere;
+}
+
+#| the doers that leave the text in hand for another file, another
+#| program, or a move asked for by name: each needs the one who opens files
+method !bring-in-those-who-go-elsewhere {
     $!browsing = NX1::UI::Moves::Browsing.new(
         document => $!document,
         editor   => $!editor,
@@ -123,6 +131,13 @@ method !bring-in-those-who-do-moves {
         editor   => $!editor,
         screen   => $!screen,
         files    => $!files,
+    );
+    $!by-name = NX1::UI::Moves::ByName.new(
+        document    => $!document,
+        editor      => $!editor,
+        screen      => $!screen,
+        asker       => $!asker,
+        do-at-a-key => -> $move { self!do-and-remark($move) },
     );
 }
 
@@ -178,9 +193,14 @@ method !move-done-for (NX1::Terminal::Key $key --> Str) {
     my $move = self!move-for($key.name);
     return self!say-it-does-nothing($key) if $move eq '';
 
+    self!do-and-remark($move);
+    return $move;
+}
+
+#| do a move, and say what the editor has to say about it
+method !do-and-remark (Str $move) {
     self!do($move);
     self!pass-on-the-editors-remark;
-    return $move;
 }
 
 #| the move a key does: its own, or another while lines are selected
@@ -208,7 +228,7 @@ method !do (Str $move) {
 #| the editor, which has every move that only changes the text. They are
 #| asked in that order, and nobody is the answer for no such move.
 method !doer-of (Str $move) {
-    my @doers = (self, $!files, $!browsing, $!finding, $!walking, $!completing, $!folding, $!jumping, $!editor);
+    my @doers = (self, $!files, $!browsing, $!finding, $!walking, $!completing, $!folding, $!jumping, $!by-name, $!editor);
     return @doers.first({ so .can($move) });
 }
 

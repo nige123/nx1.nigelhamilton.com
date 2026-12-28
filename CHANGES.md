@@ -1,6 +1,28 @@
 <!-- Copyright Nige Ltd. Author: Nigel Hamilton. -->
 # Changes
 
+## Release 3 (not yet released)
+
+### Summary
+
+Moves by name, and the trail. What nx1 does to a file it now also does from the command line and as tools over MCP, with no screen, for a script or a coding agent; any filter you have is a move you can add; and the changes made that way are a trail you step back along in the editor.
+
+### Highlights
+
+- `nx1 show <file> [<lines>]` prints a file's lines, numbered. `nx1 find <file> <text>` says where some text is. `nx1 replace <file> <old> <new>` swaps one stretch of text for another, exactly, where it is there once. `nx1 undo <file>` takes the last such change back.
+- `--regex` gives `find` and `replace` a Raku regex. It is read by a grammar first, and one that could run code is refused.
+- Every change gives a receipt: which lines changed, what went and what came, and the way to take it back. `--json` gives the same facts on one line for a program, with a stamp that says "only if the file is still as I read it".
+- A move of your own is any program that reads lines and writes lines, put in `~/.config/nx1/moves`: `nx1 sort-lines notes.md 3-9`. `nx1 moves` lists them, and `nx1 help moves` shows how to add one.
+- `nx1 mcp` serves the moves as tools to a program that speaks the Model Context Protocol, the ones you added included. `nx1 help mcp` lists them.
+- Inside nx1, `^]` asks what next at a `>` and does a move by name, on the lines selected or all of them, as one change that `^Z` takes back.
+- The changes are a trail. `^P` steps back to the latest change, then the one before it; `^N` comes forward. Open a file that was changed from the command line and nx1 says how many changes were made, and `^P` steps back through them.
+
+### Upgrading
+
+- `^]` now does a move by name. It used to do what `Tab` does: `Tab` still completes.
+- With nothing searched for, `^N` and `^P` walk the changes in the order they were made, and no longer in the order they come in the text. Matches of a search are walked as before.
+- `show`, `find`, `replace`, `undo`, `moves` and `mcp` are commands when they come first. A file of one of those names is edited as `nx1 ./show`.
+
 ## Release 2 (2026-12-27)
 
 ### Summary
