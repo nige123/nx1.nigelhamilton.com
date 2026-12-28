@@ -12,7 +12,7 @@ use NX1::JSON;
 use NX1::MCP::Server;
 use NX1Test;
 
-plan 51;
+plan 61;
 
 my $folder = scratch-folder();
 
@@ -76,7 +76,7 @@ is ask(%( id => 6, method => 'tools/call', params => %( name => 'juggle' ) ))<er
 # --- the tools offered
 
 my @tools = ask(%( id => 2, method => 'tools/list' ))<result><tools>.list;
-is @tools.map({ .<name> }).join(' '), 'show find replace undo moves sort-lines', 'the tools are nx1\'s own moves, then the ones the person added';
+is @tools.map({ .<name> }).join(' '), 'show find replace undo track moves sort-lines', 'the tools are nx1\'s own moves, then the ones the person added';
 my $replace = @tools.first({ .<name> eq 'replace' });
 is $replace<inputSchema><type>, 'object', 'a tool says what it takes';
 is $replace<inputSchema><required>.join(' '), 'file old new', 'which of those it cannot do without';
@@ -134,6 +134,31 @@ my $undone = call('undo', %( file => $path ));
 is facts-of($undone)<took-back>, 'sort-lines', 'undo takes the last change back';
 is $path.IO.slurp.lines[0 .. 1].join('|'), 'plum|apple', 'and the lines are as they were';
 is facts-of(call('moves', %()))<schema>, 'nx1-moves/1', 'moves lists the moves';
+
+# --- trying, saying why, a section, and the track
+
+my $code = file('shop.raku', "sub total \{\n    my \$tax = 12;\n    return \$tax;\n\}\n\nsub tax \{\n    return 12;\n\}\n");
+my $tried = call('replace', %( file => $code, old => '12', new => '20', section => 'sub tax', try => True ));
+is facts-of($tried)<happened>, 'would-change', 'a change can be tried: it says what it would do';
+is facts-of($tried)<first>, 7, 'in the section named, and no other';
+is $code.IO.lines[6], '    return 12;', 'and the file is left as it was';
+is facts-of(call('track', %( file => $code )))<changes>.elems, 0, 'with nothing on its track';
+
+ask(%( id => 1, method => 'initialize', params => %( protocolVersion => '2025-06-18', clientInfo => %( name => 'tidy-bot' ) ) ));
+my $because = call('replace', %( file => $code, old => '12', new => '20', section => 'sub tax', because => 'the tax went up' ));
+is facts-of($because)<by> ~ '|' ~ facts-of($because)<because>, 'tidy-bot|the tax went up', 'a change is kept with the name the program gave of itself, and its reason';
+my %kept = facts-of(call('track', %( file => $code )));
+is %kept<schema>, 'nx1-track/1', 'track answers as the command line does with --json';
+is %kept<changes>[0]<by> ~ '|' ~ %kept<changes>[0]<because>, 'tidy-bot|the tax went up', 'and says who made each change, and why';
+is facts-of(call('show', %( file => $code, section => 'sub total' )))<text>.elems, 4, 'show takes a section too';
+ok call('show', %( file => $code, section => 'zebra' ))<content>[0]<text>.contains('no line of it holds "zebra"'), 'a section that is not there is said to be that';
+
+my $tree = $folder.add('tree');
+$tree.mkdir;
+$tree.add('one.txt').spurt("a cat\n");
+$tree.add('two.txt').spurt("no\nthe cat\n");
+my @found = facts-of(call('find', %( file => $tree.Str, sought => 'cat' )))<hits>.list;
+is @found.map({ .<file>.IO.basename ~ ':' ~ .<line> }).join(' '), 'one.txt:1 two.txt:2', 'find looks through a folder, and each hit names its file';
 
 # --- the command itself
 

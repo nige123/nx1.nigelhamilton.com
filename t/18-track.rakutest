@@ -1,0 +1,92 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+#| A track of places walked a step at a time, and the places an editor's
+#| text stands changed at.
+
+use v6;
+use lib 'lib';
+
+use Test;
+use NX1::Editor;
+use NX1::Text::Buffer;
+use NX1::Text::Place;
+use NX1::Text::Track;
+
+plan 30;
+
+my constant Place = NX1::Text::Place;
+my constant Track = NX1::Text::Track;
+
+# --- a track
+
+my $track = Track.through((Place.at(7, 0), Place.at(2, 4), Place.at(2, 1)));
+is $track.steps.map({ .Str }).join(' '), '3:2 3:5 8:1', 'the steps are in the order they come in the text';
+is $track.length, 3, 'it knows how many there are';
+
+is $track.step-after(Place.at(0, 0)).Str, '3:2', 'the next step is the first one after a place';
+is $track.step-after(Place.at(2, 1)).Str, '3:5', 'a step the place is on is not the next one';
+is $track.step-after(Place.at(7, 0)).Str, '3:2', 'after the last it goes round to the first';
+is $track.step-before(Place.at(7, 0)).Str, '3:5', 'the step before is the last one before a place';
+is $track.step-before(Place.at(2, 1)).Str, '8:1', 'before the first it goes round to the last';
+
+is $track.number-of(Place.at(2, 4)), 2, 'a step has its number, counted from 1';
+is $track.number-of(Place.at(4, 0)), 0, 'a place that is not a step has none';
+ok $track.ends-at(Place.at(7, 0)), 'it ends at its last step';
+nok $track.ends-at(Place.at(2, 4)), 'and not at one before';
+
+my $empty = Track.through(());
+ok $empty.is-empty, 'a track through no places is empty';
+nok $empty.step-after(Place.at(0, 0)).defined, 'and has no next step';
+nok $empty.ends-at(Place.at(0, 0)), 'nor an end';
+
+# --- the places changed
+
+#| an editor on some lines
+sub editor-of (*@lines) {
+    return NX1::Editor.new(buffer => NX1::Text::Buffer.new(:@lines));
+}
+
+#| the places an editor's text stands changed at, as people read them
+sub changed-in ($editor --> Str) {
+    return $editor.places-changed.map({ .Str }).join(' ');
+}
+
+my $editor = editor-of('one', 'two', 'three', 'four');
+is changed-in($editor), '', 'a text just opened has been changed nowhere';
+
+$editor.type('A');
+$editor.go-to(Place.at(2, 0));
+$editor.type('B');
+is changed-in($editor), '1:2 3:2', 'each place typed at is a place changed';
+
+$editor.type('C');
+is changed-in($editor), '1:2 3:3', 'more on the same line is still one place';
+
+$editor.go-to(Place.at(1, 0));
+$editor.break-line;
+is changed-in($editor), '1:2 4:3 3:1', 'a line put in above a place moves it down';
+
+$editor.undo;
+is changed-in($editor), '1:2 3:3', 'a change undone leaves no place, and moves nothing';
+
+$editor.go-to(Place.at(0, 0));
+$editor.cut-line;
+is changed-in($editor), '2:3 1:1', 'a line cut takes the place that was on it, and moves those below up';
+
+# --- a track as made: the changes, in the order they were made
+
+my $made = Track.as-made((Place.at(7, 0), Place.at(2, 4), Place.at(5, 1)));
+is $made.steps.map({ .Str }).join(' '), '8:1 3:5 6:2', 'a track as made keeps the order its places were made in';
+is $made.step-before(Place.at(0, 0)).Str, '6:2', 'stepping back from off the track goes to the latest';
+is $made.step-before(Place.at(5, 1)).Str, '3:5', 'and from a step, to the one made before it';
+is $made.step-before(Place.at(7, 0)).Str, '6:2', 'from the first made, it goes round to the latest';
+is $made.step-after(Place.at(0, 0)).Str,  '8:1', 'stepping forward from off the track goes to the first made';
+is $made.step-after(Place.at(7, 0)).Str,  '3:5', 'and from a step, to the one made after it';
+is $made.step-after(Place.at(5, 1)).Str,  '8:1', 'from the latest, it goes round to the first made';
+ok $made.starts-at(Place.at(7, 0)), 'it knows its first step';
+
+# --- typing
+
+nok $editor.is-typing, 'a cut is not typing';
+$editor.type('x');
+ok $editor.is-typing, 'a character typed is';

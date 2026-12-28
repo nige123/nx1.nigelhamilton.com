@@ -39,6 +39,7 @@ has @.hints;
 has Str $!remark = '';  # what the status line remarks
 has $!prompt;           # the question on the status line, while one is asked
 has $!lit;              # the stretch of text a search found, lit up
+has @!notes;            # lines shown under the status line in place of the hints, for one key
 
 # A page shown in place of the text: the help, the file list. It is a text
 # of its own with a title, a window and hints of its own; the text's own
@@ -61,7 +62,14 @@ method light-up (NX1::Text::Span $span) {
 #| a new key has been pressed: what was remarked and lit for the last one goes
 method go-quiet {
     $!remark = '';
-    $!lit  = Nil;
+    $!lit    = Nil;
+    @!notes  = ();
+}
+
+#| show some lines under the status line, in place of the key hints,
+#| until the next key
+method show-under (@lines) {
+    @!notes = @lines;
 }
 
 #| put a question on the status line, with the cursor in its answer
@@ -127,10 +135,16 @@ method draw (NX1::Editor $editor, Str $name, :$highlighter, Str :$offer = '') {
     my @rows = self!title-bar($name, $editor.has-unsaved-changes, $layout.columns);
     @rows.append(self!text-rows($editor, $layout, $highlighter, self!offer-to-show($offer)));
     @rows.push(self!status-line($layout.columns));
-    @rows.append(hint-rows(@!hints, $layout.columns, keys-drawn-in => self!interface-colour)) if $layout.hint-rows > 0;
+    @rows.append(self!foot($layout.columns)) if $layout.hint-rows > 0;
 
     my ($row, $column) = self!cursor-on-screen($editor, $layout);
     $!terminal.show(@rows, $row, $column);
+}
+
+#| the two rows at the foot: the notes for this key, or the key hints
+method !foot (Int $columns) {
+    return note-rows(@!notes, $columns) if @!notes.elems;
+    return hint-rows(@!hints, $columns, keys-drawn-in => self!interface-colour);
 }
 
 #| what is on offer in the text; nothing while a question is being asked

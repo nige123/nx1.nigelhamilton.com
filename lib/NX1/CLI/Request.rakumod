@@ -18,12 +18,14 @@ my constant Stretch = NX1::Text::Stretch;
 # the words nx1 takes as commands that work on no file, and the moves by
 # name that are its own
 my constant COMMANDS-ALONE = <help version welcome update moves mcp>;
-my constant MOVES-BUILT-IN = <show find replace undo>;
-my constant HELP-PAGES     = <moves mcp>;
+my constant WALK           = 'walk';     # the command that takes a track's name, and no file
+my constant MOVES-BUILT-IN = <show find replace undo track>;
+my constant HELP-PAGES     = <moves tracks mcp>;
 
-#| 'edit'; 'show', 'find', 'replace', 'undo' or 'added' for a move by
-#| name; 'help', 'help-moves', 'help-mcp', 'version', 'welcome',
-#| 'update', 'moves', 'mcp'; or 'nothing' when the command made no sense
+#| 'edit'; 'show', 'find', 'replace', 'undo', 'track' or 'added' for a move by
+#| name; 'walk' to walk a track by its name; 'help', 'help-moves', 'help-tracks',
+#| 'help-mcp', 'version', 'welcome', 'update', 'moves', 'mcp'; or
+#| 'nothing' when the command made no sense
 has Str $.wants = 'edit';
 
 #| the file to edit, or to do a move on; '' for a new buffer
@@ -44,6 +46,10 @@ has @.words;
 has Bool $.as-json    = False;      # --json: the answer is for a program to read
 has Bool $.everywhere = False;      # --all: replace it wherever it is
 has Bool $.as-pattern = False;      # --regex: what is looked for is a Raku regex
+has Bool $.is-a-try   = False;      # --try: only say what would change
+has Str  $.by         = '';         # --by=...: who is making the change
+has Str  $.because    = '';         # --because=...: and why
+has Str  $.section    = '';         # --section=...: the section to work on, by words on its first line
 has Str  $.stamp      = '';         # --stamp=...: only if the file is still as it was read
 
 #| what to tell the person when nothing can be done
@@ -95,6 +101,7 @@ sub place-named-by (@places) {
 sub starts-with-a-name (@words --> Bool) {
     my $first = @words[0] // '';
     return True if is-one-of($first, COMMANDS-ALONE) or is-one-of($first, MOVES-BUILT-IN);
+    return True if $first eq WALK;
     return False if @words.elems < 2;
     return added-move-named($first).defined;
 }
@@ -106,6 +113,7 @@ sub asked-by-name (@words) {
     my %options = options-in(@after);
 
     return asked-alone($name, @rest, %options) if is-one-of($name, COMMANDS-ALONE);
+    return asked-to-walk(@rest, %options) if $name eq WALK;
     return complaining(phrase('cli.needs-a-file', move => $name, usage => usage-of($name))) unless @rest.elems;
 
     given $name {
@@ -113,6 +121,7 @@ sub asked-by-name (@words) {
         when 'find'    { return asked-to-find(@rest, %options) }
         when 'replace' { return asked-to-replace(@rest, %options) }
         when 'undo'    { return asked-to-undo(@rest, %options) }
+        when 'track'   { return asked-for-the-track(@rest, %options) }
         default        { return asked-for-an-added-move($name, @rest, %options) }
     }
 }
@@ -124,6 +133,17 @@ sub asked-alone (Str $name, @rest, %options) {
     return complaining(phrase('cli.too-many-words', move => $name, usage => 'nx1 ' ~ $name)) if $name ne 'help';
     return NX1::CLI::Request.new(wants => 'help-' ~ @rest[0]) if is-one-of(@rest[0], HELP-PAGES);
     return complaining(phrase('cli.no-such-page', page => @rest[0]));
+}
+
+#| a track is asked for by its name, with words of its own after it
+sub asked-to-walk (@rest, %options) {
+    return complaining(phrase('cli.walk-needs-a-name')) unless @rest.elems;
+    return NX1::CLI::Request.new(
+        wants => WALK,
+        move  => @rest[0],
+        words => @rest[1 .. @rest.end],
+        |%options,
+    );
 }
 
 sub asked-to-find (@rest, %options) {
@@ -148,6 +168,11 @@ sub asked-to-replace (@rest, %options) {
 sub asked-to-undo (@rest, %options) {
     return complaining(phrase('cli.too-many-words', move => 'undo', usage => usage-of('undo'))) if @rest.elems > 1;
     return by-name('undo', 'undo', @rest[0], %options);
+}
+
+sub asked-for-the-track (@rest, %options) {
+    return complaining(phrase('cli.too-many-words', move => 'track', usage => usage-of('track'))) if @rest.elems > 1;
+    return by-name('track', 'track', @rest[0], %options);
 }
 
 #| A move the person added: the file, then the lines when the next word
@@ -178,22 +203,39 @@ my constant JSON-OPTION    = '--json';
 my constant ALL-OPTION     = '--all';
 my constant REGEX-OPTION   = '--regex';
 my constant STAMP-OPTION   = '--stamp=';
+my constant TRY-OPTION     = '--try';
+my constant BY-OPTION      = '--by=';
+my constant BECAUSE-OPTION = '--because=';
+my constant SECTION-OPTION = '--section=';
+
+# the options that are a word alone, and the ones that carry words after an =
+my constant OPTIONS-ALONE    = (JSON-OPTION, ALL-OPTION, REGEX-OPTION, TRY-OPTION);
+my constant OPTIONS-CARRYING = (STAMP-OPTION, BY-OPTION, BECAUSE-OPTION, SECTION-OPTION);
 
 sub is-an-option (Str $word --> Bool) {
-    return True if $word eq JSON-OPTION | ALL-OPTION | REGEX-OPTION;
-    return $word.starts-with(STAMP-OPTION);
+    return True if is-one-of($word, OPTIONS-ALONE);
+    return so OPTIONS-CARRYING.grep({ $word.starts-with($_) });
 }
 
 #| the options among some words, as what a request is made with
 sub options-in (@words) {
     my @options = before-the-bar(@words).grep({ is-an-option($_) });
-    my $stamped = @options.first({ .starts-with(STAMP-OPTION) }) // STAMP-OPTION;
     return %(
         as-json    => is-one-of(JSON-OPTION, @options),
         everywhere => is-one-of(ALL-OPTION, @options),
         as-pattern => is-one-of(REGEX-OPTION, @options),
-        stamp      => $stamped.substr(STAMP-OPTION.chars),
+        is-a-try   => is-one-of(TRY-OPTION, @options),
+        stamp      => carried-by(STAMP-OPTION, @options),
+        by         => carried-by(BY-OPTION, @options),
+        because    => carried-by(BECAUSE-OPTION, @options),
+        section    => carried-by(SECTION-OPTION, @options),
     );
+}
+
+#| the words an option carries after its =; '' when it was not given
+sub carried-by (Str $option, @options --> Str) {
+    my $given = @options.first({ .starts-with($option) }) // $option;
+    return $given.substr($option.chars);
 }
 
 #| the words that are not options: those before a `--` that are not, and

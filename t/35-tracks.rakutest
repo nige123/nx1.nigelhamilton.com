@@ -1,0 +1,138 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+# Tracks a person adds: programs of theirs that list places to go to next. How a
+# step is read from a line, how a track is found and run, and what the
+# nx1 walk command prints. The walking itself, in the editor, is in the
+# interface's tests.
+use v6;
+use lib 'lib';
+use lib 't/lib';
+
+use Test;
+use NX1::CLI::Request;
+use NX1::JSON;
+use NX1::Track::Added;
+use NX1::Track::Grammar;
+use NX1::Track::Shelf;
+use NX1::Track::Step;
+use NX1Test;
+
+plan 47;
+
+my $folder = scratch-folder();
+
+# nx1's own folders are in the scratch folder, so nothing of the
+# person's is read or written, here or by the nx1 the tests run
+%*ENV<XDG_STATE_HOME>  = $folder.add('state').Str;
+%*ENV<XDG_CONFIG_HOME> = $folder.add('config').Str;
+
+my $tracks = $folder.add('config').add('nx1').add('tracks');
+$folder.add('config').mkdir;
+$folder.add('config').add('nx1').mkdir;
+$tracks.mkdir;
+
+sub track (Str $name, Str $script) {
+    $tracks.add($name).spurt("#!/bin/sh\n$script\n");
+    $tracks.add($name).chmod(0o755);
+}
+
+# --- a step, as a program prints one
+
+sub read (Str $line) { NX1::Track::Grammar.parse($line) }
+
+my $read = read('lib/Shop.rakumod:40: TODO take the tax off');
+is "$read<file>|$read<line>|$read<text>", 'lib/Shop.rakumod|40|TODO take the tax off', 'a step is a file, a line and what is there';
+nok $read<column>.defined, 'with no column unless one is given';
+$read = read('lib/Shop.rakumod:40:9: Undeclared name');
+is "$read<line>|$read<column>|$read<text>", '40|9|Undeclared name', 'a column follows the line, as compilers print it';
+$read = read('a.txt:3:12 apples');
+is "$read<line>|$read<text>", '3|12 apples', 'digits that start the text are the text\'s own';
+nok $read<column>.defined, 'and no column';
+$read = read('a.txt:7:    indented');
+is ~$read<text>, 'indented', 'the text is taken without the space before it';
+$read = read('a.txt:7');
+is "$read<file>|$read<line>|$read<text>", 'a.txt|7|', 'a step need say nothing of what is there';
+nok read('just some words'), 'a line with no file and line is no step';
+nok read('a.txt:soon: later'), 'nor is one whose line is no number';
+nok read(':3: nothing'), 'nor one with no file';
+
+my $step = NX1::Track::Step.new(path => 'a.txt', line => 3, column => 5, text => 'here');
+is $step.place.Str, '3:5', 'a step knows its place in the text';
+is $step.where, 'a.txt:3', 'and says where it is';
+is $step.Str, 'a.txt:3:5: here', 'as a line, it is what a program would print';
+
+# --- a track the person has added
+
+track('todo', "# nx1-track: every TODO under here\necho 'looking'\necho 'a.txt:2: TODO first'\necho 'deep/b.txt:5:3: TODO second'");
+track('told', 'echo "a.txt:1: $1 and $2"');
+track('none', 'true');
+track('fails', "echo 'a.txt:9: one failing test'\nexit 1");
+track('stuck', 'sleep 20');
+$tracks.add('not-run').spurt("echo 'a.txt:1: never'\n");
+$tracks.add('Not.A.Name').spurt("#!/bin/sh\ntrue\n");
+$tracks.add('Not.A.Name').chmod(0o755);
+
+is tracks-folder().Str, $tracks.Str, 'walks are kept in nx1\'s own folder';
+my $todo = added-track-named('todo');
+is $todo.name, 'todo', 'a program there is a track under its name';
+is $todo.about, 'every TODO under here', 'that says what it lists after nx1-track:';
+nok added-track-named('nope').defined, 'a name no program has is no track';
+nok added-track-named('not-run').defined, 'nor is a file that cannot be run';
+nok added-track-named('../todo').defined, 'nor a name that is a path';
+is added-tracks().map({ .name }).join(' '), 'fails none stuck todo told', 'the tracks are listed by name, leaving out what is no track';
+
+my @steps = $todo.steps(());
+is @steps.elems, 2, 'a track\'s steps are the lines of its that name one: the rest are passed over';
+is @steps.map({ .Str }).join(' | '), 'a.txt:2:1: TODO first | deep/b.txt:5:3: TODO second', 'in the order it printed them';
+is added-track-named('told').steps(('one', 'two'))[0].text, 'one and two', 'a track is handed the words that follow its name';
+is added-track-named('none').steps(()).elems, 0, 'a track may list none';
+is added-track-named('fails').steps(()).elems, 1, 'a track that ends badly and lists steps is believed: a failing test run does';
+
+%*ENV<NX1_MOVE_SECONDS> = '1';
+throws-like { added-track-named('stuck').steps(()) }, Exception, message => /'still running after 1 seconds'/, 'a track that does not end is stopped';
+%*ENV<NX1_MOVE_SECONDS>:delete;
+
+# --- on the command line
+
+sub request (*@args) { NX1::CLI::Request.from(@args) }
+
+is request('walk', 'todo').wants, 'walk', 'nx1 walk asks for a track';
+is request('walk', 'todo', 'lib', 'more').move, 'todo', 'by its name';
+is request('walk', 'todo', 'lib', 'more').words.join('|'), 'lib|more', 'with words of its own after it';
+ok request('walk').complaint.contains('nx1 walk <name>'), 'with no name, it says how it is asked for';
+is request('./walk').path, './walk', 'a file called walk is edited as ./walk';
+is request('help', 'tracks').wants, 'help-tracks', 'nx1 help tracks is a page of its own';
+
+my ($exit, $out, $err) = nx1('walk', 'todo');
+is $out, "a.txt:2:1: TODO first\ndeep/b.txt:5:3: TODO second\n", 'into a pipe, nx1 walk prints the steps, a line each';
+is $exit, 0, 'and ends well';
+
+($exit, $out, $err) = nx1('walk', 'todo', '--json');
+my %steps-of = value-of-json($out);
+is "%steps-of<schema>|%steps-of<track>", 'nx1-steps/1|todo', 'as JSON, under a schema of its own';
+is %steps-of<steps>.map({ "$_<file>:$_<line>:$_<column>" }).join(' '), 'a.txt:2:1 deep/b.txt:5:3', 'each step its file, line and column';
+is %steps-of<steps>[1]<text>, 'TODO second', 'and what is there';
+
+($exit, $out, $err) = nx1('walk', 'none');
+is "$exit|$out", '0|', 'a track with no steps prints none, which is no failure';
+
+($exit, $out, $err) = nx1('walk', 'nope');
+is "$exit|$out", '1|', 'a track nobody added fails, and prints nothing';
+ok $err.contains('there is no track called nope') && $err.contains('nx1 help tracks'), 'saying so, and where to look';
+
+($exit, $out, $err) = nx1('walk');
+ok $exit == 1 && $err.contains('nx1 walk needs the name of a track'), 'nx1 walk alone says what it needs';
+
+($exit, $out, $err) = nx1('moves');
+ok $out.contains('tracks added by you') && $out.contains('nx1 walk todo'), 'nx1 moves lists the tracks added, and how each is asked for';
+ok $out.contains('every TODO under here'), 'with what each says it lists';
+($exit, $out, $err) = nx1('moves', '--json');
+is value-of-json($out)<tracks>.map({ .<name> }).join(' '), 'fails none stuck todo told', 'as JSON, the tracks are a list of their own';
+
+($exit, $out, $err) = nx1('help', 'tracks');
+ok $out.contains('# nx1-track: every TODO under here') && $out.contains($tracks.Str), 'nx1 help tracks shows how to add a track, and where';
+ok $out.lines.elems <= 20, 'in a screen that fits';
+($exit, $out, $err) = nx1('help', 'juggling');
+ok $err.contains('nx1 help tracks'), 'and a help page that is not there names it among the ones that are';
+
+remove-folder($folder);

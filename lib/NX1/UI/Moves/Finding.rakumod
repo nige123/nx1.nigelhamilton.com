@@ -10,7 +10,7 @@ use NX1::UI::Screen;
 use NX1::Words;
 
 #| The moves that find: searching forwards and backwards, replacing match
-#| by match, and going to a line. A search's matches are a trail, and the
+#| by match, and going to a line. A search's matches are a track, and the
 #| walking of it is NX1::UI::Moves::Walking's. A move that a key is bound
 #| to is a method that takes nothing, named in the keymap.
 unit class NX1::UI::Moves::Finding;

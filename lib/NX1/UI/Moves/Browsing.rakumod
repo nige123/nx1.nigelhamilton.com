@@ -33,7 +33,7 @@ has NX1::UI::Moves::Files $.files;      # opens the file gone to
 method go-to-file {
     my $path = self!file-chosen-from(folder-of($!document.path));
     return $!asker.cancelled without $path;
-    return $!asker.cancelled unless self!may-leave-the-text;
+    return $!asker.cancelled unless $!files.may-leave-the-text;
 
     $!files.go-to(path-as-said($path));
 }
@@ -95,18 +95,6 @@ method !go-to-name-starting (NX1::Editor $list, @names, Str $letters) {
 method !row-of-the-choice (NX1::Editor $list) {
     my $line = $list.cursor.line;
     return NX1::Text::Span.along(Place.at($line, 0), $list.buffer.line($line).chars);
-}
-
-#| May the text be left? Unsaved changes are asked about: saved first,
-#| let go, or kept by staying.
-method !may-leave-the-text (--> Bool) {
-    return True unless $!editor.has-unsaved-changes;
-
-    given $!asker.choose(phrase('ask.save-before-going')) {
-        when 'yes' { return $!files.write-out }
-        when 'no'  { return True }
-        default    { return False }
-    }
 }
 
 #| the hints under the list

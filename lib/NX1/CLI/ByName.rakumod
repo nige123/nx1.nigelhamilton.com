@@ -40,10 +40,14 @@ sub outcome-of (NX1::CLI::Request $request --> NX1::Move::Outcome) {
 
 sub on-the-file (NX1::CLI::Request $request, :@words) {
     return NX1::Move::OnAFile.new(
-        path    => $request.path,
-        stretch => $request.stretch,
-        stamp   => $request.stamp,
-        words   => @words,
+        path     => $request.path,
+        stretch  => $request.stretch,
+        section  => $request.section,
+        stamp    => $request.stamp,
+        words    => @words,
+        by       => $request.by,
+        because  => $request.because,
+        is-a-try => $request.is-a-try,
     );
 }
 

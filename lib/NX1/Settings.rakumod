@@ -198,6 +198,12 @@ our constant NOT-RUN = -1;
 our constant CONFIG-FOLDER = 'nx1';
 our constant MOVES-FOLDER  = 'moves';
 
+#| ... and the tracks they add, the programs that list places to go to
+#| next, in this one. A track says what it lists after this mark, in a
+#| comment near the top of its file.
+our constant TRACKS-FOLDER    = 'tracks';
+our constant TRACK-ABOUT-MARK = 'nx1-track:';
+
 #| a program anywhere along the path is an added move too, when its name
 #| starts with this: nx1-sort-lines is the move sort-lines
 our constant ADDED-MOVE-PREFIX = 'nx1-';
@@ -216,8 +222,45 @@ our constant MOVE-VARIABLE-PREFIX = 'NX1_';
 #| own, so a move that writes before it has read cannot jam.
 our constant SHELL          = 'sh';
 our constant SET-VARIABLES  = 'env';
-our constant FILTER-SCRIPT  = 'in=$1; out=$2; err=$3; shift 3; "$@" < "$in" > "$out" 2> "$err"';
 our constant FILTER-FOLDER  = 'nx1-move-';
+
+#| The shell's part in running a filter. It joins the program to the
+#| three files, and sets a watch on it: a program still running after so
+#| many seconds is stopped, so a move that hangs cannot hold nx1 up for
+#| ever. The shell's own complaints go nowhere, since the screen may be
+#| the editor's.
+our constant FILTER-SCRIPT = q:to"SCRIPT";
+    exec 2> /dev/null
+    in=$1; out=$2; err=$3; seconds=$4; shift 4
+    "$@" < "$in" > "$out" 2> "$err" &
+    move=$!
+    ( trap 'kill $nap; exit' TERM; sleep "$seconds" & nap=$!; wait $nap; kill "$move" ) < /dev/null > /dev/null 2>&1 &
+    watch=$!
+    wait "$move"; ended=$?
+    kill "$watch"
+    exit "$ended"
+    SCRIPT
+
+#| How long an added move may run, in seconds, and the variable a person
+#| sets to give their moves longer. A move stopped by the watch ends
+#| the way the shell says a program was told to stop.
+our constant MOVE-SECONDS          = 30;
+our constant MOVE-SECONDS-VARIABLE = 'NX1_MOVE_SECONDS';
+our constant TOLD-TO-STOP          = 143;
+
+#| A move that looks through a folder looks through no more files than
+#| this, and takes a file to be text when no zero byte is in this much
+#| of its start.
+our constant FOLDER-HOLDS-AT-MOST = 5000;
+our constant TEXT-TOLD-WITHIN     = 8000;
+
+#| what closes a section, on the line under it: that line belongs with it
+our constant SECTION-CLOSERS = <} ) ]>;
+
+#| A file that is there already is written whole: to a file beside it
+#| with this before and after its name, which then takes its place.
+our constant BESIDE-PREFIX = '.';
+our constant BESIDE-SUFFIX = '.nx1-';
 
 #| the changes made to a file from the command line are kept in this
 #| folder of nx1's state, this many to a file, so they can be taken back
@@ -233,6 +276,8 @@ our constant SCHEMA-OF-A-CHANGE = 'nx1-change/1';
 our constant SCHEMA-OF-A-SHOW   = 'nx1-show/1';
 our constant SCHEMA-OF-MOVES    = 'nx1-moves/1';
 our constant SCHEMA-OF-A-FIND   = 'nx1-find/1';
+our constant SCHEMA-OF-A-TRACK  = 'nx1-track/1';
+our constant SCHEMA-OF-STEPS   = 'nx1-steps/1';
 
 # --- nx1 as tools for a program: the Model Context Protocol, over
 # --- standard input and output, a message a line

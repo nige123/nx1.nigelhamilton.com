@@ -25,6 +25,18 @@ Keyed by what someone wants to change, in the words they would use.
 | which lines `nx1 show` takes, and what it says as JSON | `lib/NX1/Move/Show.rakumod` | `t/32-moves-on-the-command-line.rakutest`, `t/33-mcp.rakutest` | the schema's name in `lib/NX1/Settings.rakumod` |
 | what `nx1 find` looks for and what a hit is | `lib/NX1/Move/Find.rakumod` | `t/32-moves-on-the-command-line.rakutest`, `t/33-mcp.rakutest` | the editor's own search is `lib/NX1/Text/Search.rakumod` |
 | what `nx1 find` prints: on a terminal, into a pipe | `lib/NX1/CLI/Find.rakumod` | `t/32-moves-on-the-command-line.rakutest` | its `find.` words in `lib/NX1/Words/English.rakumod`; `README.md` |
+| which files `nx1 find` looks through when it is given a folder: what is left out, how many at most | `lib/NX1/Document/Folder.rakumod`; the limits are in `lib/NX1/Settings.rakumod` | `t/34-safer-moves.rakutest` | `README.md`; the `mcp.takes.file` words |
+| what `nx1 track` lists, and what it says as JSON | `lib/NX1/Move/Track.rakumod` | `t/34-safer-moves.rakutest`, `t/33-mcp.rakutest` | the schema's name in `lib/NX1/Settings.rakumod`; `README.md` |
+| what `nx1 track` prints: on a terminal, into a pipe | `lib/NX1/CLI/Track.rakumod` | `t/34-safer-moves.rakutest` | its `track.` words in `lib/NX1/Words/English.rakumod` |
+| trying a change without making it (`--try`), or who made a change and why (`--by`, `--because`) | `lib/NX1/Move/OnAFile.rakumod`; kept in `lib/NX1/Document/Journal/Entry.rakumod`; shown by `lib/NX1/CLI/Receipt.rakumod` | `t/34-safer-moves.rakutest` | `lib/NX1/CLI/Request.rakumod` for the options; `lib/NX1/MCP/Tools.rakumod` for the tools; `README.md` |
+| which lines a section named with `--section` is | `lib/NX1/Text/Sections.rakumod` (`stretch-of-section-named`); what closes a section is in `lib/NX1/Settings.rakumod` | `t/34-safer-moves.rakutest` | its `section.` words in `lib/NX1/Words/English.rakumod`; `README.md` |
+| how a file is written so that it is never left half written | `lib/NX1/Document.rakumod` (`write-to`) | `t/34-safer-moves.rakutest`, `t/07-document.rakutest` | the editor's save goes the same way |
+| how long an added move or track may run before it is stopped | `lib/NX1/Programs.rakumod`; the seconds and the script that watches are in `lib/NX1/Settings.rakumod` | `t/34-safer-moves.rakutest`, `t/35-tracks.rakutest` | `README.md` |
+| what a track a person adds is: how it is run, which of its lines are steps | `lib/NX1/Track/Added.rakumod`; a step's form is `lib/NX1/Track/Grammar.rakumod` | `t/35-tracks.rakutest` | the `nx1 help tracks` page in `lib/NX1/Words/English.rakumod`; `README.md` |
+| where added tracks are looked for | `lib/NX1/Track/Shelf.rakumod`; the folder's name is in `lib/NX1/Settings.rakumod` | `t/35-tracks.rakutest` | `README.md` |
+| what `nx1 walk` does: opening the editor at the first step, or printing the steps | `lib/NX1/CLI/Walk.rakumod`; the editor is opened in `lib/NX1/CLI.rakumod` | `t/35-tracks.rakutest` | the schema's name in `lib/NX1/Settings.rakumod`; `README.md` |
+| stepping through a track's steps in the editor, across files, and what the status line says at each | `lib/NX1/UI/Moves/Steps.rakumod`; taken up by name in `lib/NX1/UI/Moves/ByName.rakumod` | `t/20-interface.rakutest` | its `remark.` words in `lib/NX1/Words/English.rakumod` |
+| what is shown when the person steps back to a change made from the command line, and taking that one change back | `lib/NX1/UI/Moves/Reviewing.rakumod`; the key is `AT-A-CHANGE` in `lib/NX1/UI/Keymap.rakumod`; the two lines under the status line are drawn by `lib/NX1/UI/Hints.rakumod` | `t/20-interface.rakutest` | its `review.` and `remark.` words in `lib/NX1/Words/English.rakumod` |
 | which Raku regexes are taken from outside, and which are refused | `lib/NX1/Text/Pattern/Grammar.rakumod` | `t/28-pattern.rakutest` | `README.md`; the `mcp.takes.regex` words |
 | how a pattern is matched and swapped, and what it says when refused | `lib/NX1/Text/Pattern.rakumod` | `t/28-pattern.rakutest` | its `pattern.` words in `lib/NX1/Words/English.rakumod` |
 | which messages `nx1 mcp` answers, and how | `lib/NX1/MCP/Server.rakumod`; the protocol versions and error numbers are in `lib/NX1/Settings.rakumod` | `t/33-mcp.rakutest` | `README.md` |
@@ -38,9 +50,9 @@ Keyed by what someone wants to change, in the words they would use.
 | where nx1 keeps files of its own: what it remembers, what a person sets up | `lib/NX1/Folders.rakumod` | `t/16-welcome.rakutest`, `t/26-moves-by-name.rakutest` | `README.md` |
 | writing out, saving, reading a file in, or what is said on opening a file | `lib/NX1/UI/Moves/Files.rakumod` | `t/20-interface.rakutest` | `lib/NX1/UI/Keymap.rakumod` to bind a new move |
 | asking what to search for, replacing, or going to a line | `lib/NX1/UI/Moves/Finding.rakumod` | `t/20-interface.rakutest` | `lib/NX1/UI/Keymap.rakumod` to bind a new move |
-| going on to the next one, or back: which trail is in hand (matches ahead, changes behind), and what the status line says at each stop | `lib/NX1/UI/Moves/Walking.rakumod` | `t/20-interface.rakutest` | its `remark.` words in `lib/NX1/Words/English.rakumod`; `README.md` |
-| what a trail is: its stops in the order of the text, or in the order they were made; and going round | `lib/NX1/Text/Trail.rakumod` | `t/18-trail.rakutest` | |
-| which places count as changed, and where each is after later changes | `lib/NX1/Text/History.rakumod`, `lib/NX1/Text/Change.rakumod` | `t/18-trail.rakutest` | |
+| going on to the next one, or back: which track is in hand (matches ahead, changes behind), and what the status line says at each step | `lib/NX1/UI/Moves/Walking.rakumod` | `t/20-interface.rakutest` | its `remark.` words in `lib/NX1/Words/English.rakumod`; `README.md` |
+| what a track is: its steps in the order of the text, or in the order they were made; and going round | `lib/NX1/Text/Track.rakumod` | `t/18-track.rakutest` | |
+| which places count as changed, and where each is after later changes | `lib/NX1/Text/History.rakumod`, `lib/NX1/Text/Change.rakumod` | `t/18-track.rakutest` | |
 | what Tab does: completing a word, going on to the next one, when it is a tab; when a word is on offer | `lib/NX1/UI/Moves/Completing.rakumod` | `t/20-interface.rakutest` | `README.md` |
 | what counts as a word to complete, and how far around the cursor words are looked for | `lib/NX1/Text/Completion.rakumod`; its reach is in `lib/NX1/Settings.rakumod` | `t/19-completion.rakutest` | |
 | how a word on offer is drawn ahead of the cursor | `lib/NX1/UI/View.rakumod`; its colour is in `lib/NX1/Settings.rakumod` | `t/11-view.rakutest`, `t/20-interface.rakutest` | |
@@ -112,6 +124,8 @@ One line each: the one idea it holds.
 | `lib/NX1/CLI.rakumod` | what was asked for on the command line, and what answers it |
 | `lib/NX1/CLI/ByName.rakumod` | a move done by name from the command line: the doing of it, and what is then said |
 | `lib/NX1/CLI/Find.rakumod` | `nx1 find` on the command line: where some text is, as a screen or as lines |
+| `lib/NX1/CLI/Track.rakumod` | `nx1 track` on the command line: the changes kept for a file, as a screen, as lines or as JSON |
+| `lib/NX1/CLI/Walk.rakumod` | `nx1 walk` on the command line: a track's steps, to open the editor on or to print |
 | `lib/NX1/CLI/Moves.rakumod` | `nx1 moves` on the command line: the screen it shows |
 | `lib/NX1/CLI/Page.rakumod` | how the command line speaks: a screen's lines, and a complaint in one line |
 | `lib/NX1/CLI/Receipt.rakumod` | the receipt for a move done on a file: as a screen, and as JSON |
@@ -121,9 +135,10 @@ One line each: the one idea it holds.
 | `lib/NX1/Document.rakumod` | the file being edited: its path, line ending and encoding, read and written faithfully |
 | `lib/NX1/Document/Journal.rakumod` | a file's journal: the changes made to it from the command line, kept to be taken back and walked |
 | `lib/NX1/Document/Journal/Entry.rakumod` | one entry in a journal: a change, the move that made it, when, and whether it has been seen |
+| `lib/NX1/Document/Folder.rakumod` | the text files under a folder, for a move that looks through all of them |
 | `lib/NX1/Document/Rescue.rakumod` | keeps unsaved text in a file of its own when nx1 has to stop |
 | `lib/NX1/Editor.rakumod` | one sitting at a text: the text, the cursor, what was cut, and every change so far |
-| `lib/NX1/Editor/Replacement.rakumod` | a walk through every match of some words, once each, replacing or passing by |
+| `lib/NX1/Editor/Replacement.rakumod` | a track through every match of some words, once each, replacing or passing by |
 | `lib/NX1/Folders.rakumod` | where nx1 keeps files of its own: its state folder and its config folder |
 | `lib/NX1/JSON.rakumod` | JSON, written and read: what nx1 prints for a program, and what a program sends |
 | `lib/NX1/JSON/Grammar.rakumod` | JSON as a grammar: what a line a program sends is made of |
@@ -137,6 +152,7 @@ One line each: the one idea it holds.
 | `lib/NX1/Move/Outcome.rakumod` | how a move on a file ended: the change made, or what went wrong |
 | `lib/NX1/Move/Replace.rakumod` | the move that swaps one stretch of text for another, by name |
 | `lib/NX1/Move/Shelf.rakumod` | the shelf: the moves a person has added, and where they are kept |
+| `lib/NX1/Move/Track.rakumod` | the track of a file: every change kept for it, for a person or a program to look over |
 | `lib/NX1/Move/Show.rakumod` | the move that shows a file's lines and its stamp |
 | `lib/NX1/Programs.rakumod` | the other programs nx1 runs: where one is along the path, what one said, and one run as a filter |
 | `lib/NX1/Settings.rakumod` | every number nx1 limits itself by, and every fixed mark it draws |
@@ -170,7 +186,7 @@ One line each: the one idea it holds.
 | `lib/NX1/Text/Span.rakumod` | a stretch of text between two places, lit up on the screen |
 | `lib/NX1/Text/Stretch.rakumod` | a stretch: some whole lines of a text, their text, and new text in their place |
 | `lib/NX1/Text/Token.rakumod` | the token at a place: the word the cursor is on |
-| `lib/NX1/Text/Trail.rakumod` | places in the text walked a stop at a time: ahead in the order of the text, or behind in the order made |
+| `lib/NX1/Text/Track.rakumod` | places in the text walked a step at a time: ahead in the order of the text, or behind in the order made |
 | `lib/NX1/UI.rakumod` | the interface: takes each key and has its move done |
 | `lib/NX1/UI/Asker.rakumod` | asks on the status line: a line of words, or yes, no or all |
 | `lib/NX1/UI/Moves/Completing.rakumod` | the move that completes the word being typed, and what is on offer |
@@ -180,7 +196,9 @@ One line each: the one idea it holds.
 | `lib/NX1/UI/Moves/Browsing.rakumod` | the move that goes to another file, chosen from the file list |
 | `lib/NX1/UI/Moves/ByName.rakumod` | the move that does a move by name: nx1's own, or one the person has added |
 | `lib/NX1/UI/Moves/Jumping.rakumod` | the move that jumps: gives the terminal to jmp and takes it back |
-| `lib/NX1/UI/Moves/Walking.rakumod` | the moves that walk a trail: the next one, the one before, the other trail |
+| `lib/NX1/UI/Moves/Walking.rakumod` | the moves that track a track: the next one, the one before, the other track |
+| `lib/NX1/UI/Moves/Steps.rakumod` | walks the steps of a track the person added, going to each step's file |
+| `lib/NX1/UI/Moves/Reviewing.rakumod` | shows a change made while the person was away at its step, and takes that one change back |
 | `lib/NX1/UI/Folds.rakumod` | the sections folded away: what each hides, and which row a line is on |
 | `lib/NX1/UI/Help.rakumod` | the help and the hints, made from the keymap |
 | `lib/NX1/UI/Hints.rakumod` | the two rows of key hints, laid out to fit the screen |
@@ -199,6 +217,10 @@ One line each: the one idea it holds.
 | `lib/NX1/Update/OwnFile.rakumod` | nx1's own file: whether nx1 runs as one, and where it is |
 | `lib/NX1/Update/Release.rakumod` | nx1's latest release: the file for this system, its sha256, the fetching of it |
 | `lib/NX1/Version.rakumod` | the version, and whether one version is newer than another |
+| `lib/NX1/Track/Step.rakumod` | a step on a track: a file, a line, a column and what is there |
+| `lib/NX1/Track/Grammar.rakumod` | a step as a program prints one: `file:line[:column]: text` |
+| `lib/NX1/Track/Added.rakumod` | an added track: a program that lists steps, and the running of it |
+| `lib/NX1/Track/Shelf.rakumod` | the shelf of tracks: the ones a person has added, and where they are kept |
 | `lib/NX1/Welcome.rakumod` | the welcome: what the screen shows at each moment since it began |
 | `lib/NX1/Welcome/Canvas.rakumod` | a canvas the size of the screen that text is put on in colour |
 | `lib/NX1/Welcome/Once.rakumod` | the welcome once on a machine, and how that is remembered |
@@ -226,12 +248,16 @@ What reads this repo from outside, and what must not move without telling its re
 - Tab completes, and is a tab only where there is nothing to complete: Shift-Tab is always a tab.
 - A move done by name is anything with a `name` that says what some text becomes: `new-text-for($text, :%told, :@words)`, which dies in words a person can read when it cannot. `lib/NX1/Move/Replace.rakumod` and `lib/NX1/Move/Added.rakumod` are the two there are; another is done by `lib/NX1/Move/OnAFile.rakumod` from the command line, and by `lib/NX1/UI/Moves/ByName.rakumod` in the editor, with no change to either.
 - An added move is a filter, and that is a promise to everyone who has written one: it reads its lines on standard input, each ended by `\n`; what it writes takes their place; ending with anything but 0, it changes nothing and its first words are the complaint. It is told `NX1_FILE`, `NX1_FIRST_LINE` and `NX1_LAST_LINE` (and `NX1_LINE` and `NX1_COLUMN` in the editor). It lives in `moves` in nx1's config folder, or along the path as `nx1-<name>`.
-- Programs read what `nx1 show`, `nx1 find`, `nx1 replace`, `nx1 undo`, `nx1 moves` and an added move print with `--json`: the schemas `nx1-show/1`, `nx1-find/1`, `nx1-change/1` and `nx1-moves/1`. A part is added to one; a part is never renamed or taken away without a new number. Into a pipe, `nx1 show` prints each line as its number, a tab and its text. A move that could not be done prints nothing on standard output, one line on standard error, and ends with 1. `t/32-moves-on-the-command-line.rakutest` pins these.
-- The words `help`, `version`, `welcome`, `update`, `moves`, `mcp`, `show`, `find`, `replace` and `undo` are commands when they come first: a file of one of those names is edited as `nx1 ./show`. The name of an added move is a command only when a file follows it.
+- Programs read what `nx1 show`, `nx1 find`, `nx1 replace`, `nx1 undo`, `nx1 moves` and an added move print with `--json`: the schemas `nx1-show/1`, `nx1-find/1`, `nx1-change/1`, `nx1-moves/1`, `nx1-track/1` and `nx1-steps/1`. A part is added to one; a part is never renamed or taken away without a new number. Into a pipe, `nx1 show` prints each line as its number, a tab and its text. A move that could not be done prints nothing on standard output, one line on standard error, and ends with 1. `t/32-moves-on-the-command-line.rakutest` pins these.
+- The words `help`, `version`, `welcome`, `update`, `moves`, `mcp`, `walk`, `show`, `find`, `replace`, `undo` and `track` are commands when they come first: a file of one of those names is edited as `nx1 ./show`. The name of an added move is a command only when a file follows it.
 - A regex from a command line or a program never reaches Raku's regex engine until `lib/NX1/Text/Pattern/Grammar.rakumod` has read it. Under Raku++ a regex put into another from a string runs any code in it, so this grammar is what stands between a pattern and the person's machine: it takes only what matches text. Widen it with care, and add what it must refuse to `t/28-pattern.rakutest`. Never match with words from outside any other way.
 - `nx1 mcp` writes only answers to standard output, a line each, flushed: the program that started it reads nothing else there. A tool answers with the same line of JSON as the command with `--json`, so the schemas above are what a program reads either way; a tool that fails answers with the command's one-line complaint and `isError`. The tools' names, and the names of what they take (`file`, `lines`, `sought`, `old`, `new`, `all`, `regex`, `stamp`, `words`), are read by programs: add, never rename.
-- A trail of changes is in the order they were made, and `^P` steps back along it; a trail of matches is in the order of the text. `lib/NX1/Text/Trail.rakumod` knows the two orders, and `lib/NX1/UI/Moves/Walking.rakumod` chooses.
-- A file's stamp is when it was last written and how big it is. It says "still as it was read", not "the same text": writing the same text again gives another stamp.
+- A track of changes is in the order they were made, and `^P` steps back along it; a track of matches is in the order of the text. `lib/NX1/Text/Track.rakumod` knows the two orders, and `lib/NX1/UI/Moves/Walking.rakumod` chooses.
+- An added track prints steps, and that is a promise to everyone who has written one: a line `file:line: text` or `file:line:column: text` is a step, any other line is passed over, and how the program ended does not matter when it listed steps. It is the form `grep -n` and compilers print, so it must stay that.
+- A change tried with `--try` writes nothing and keeps nothing: `happened` is `would-change`. A program that reads `nx1-change/1` must not take `would-change` for a change made.
+- A file that is there already is written to a file beside it and renamed over it, so a reader never sees half of it. A link to a file is followed first, so the link stays; a second name for the same file (a hard link) is left on the old text.
+- `^Z` takes back a change made from the command line only for the one key after it was shown at its step, and only while its lines stand as they were made: `lib/NX1/UI/Moves/Reviewing.rakumod`. Any other key and `^Z` is undo as ever.
+- A file's stamp is when it was last written, how big it is and which file on the disk it is (its inode). It says "still as it was read", not "the same text": writing the same text again gives another stamp.
 - The journal of a file is in nx1's state folder, never beside the file, and holds the lines each change took and gave: a file's text may be read there after the file is gone.
 - A move is a method's name. The keymap binds a key to it by that name, the help reads `move.<name>` from the words, and a hint reads `hint.<name>`: rename a move in all of them at once. The tests name any that are out of step.
 - `t/lib/NX1Test.rakumod` holds a stand-in for `NX1::Terminal`. The UI asks a terminal for `rows`, `columns`, `open`, `close`, `wait-for-enter`, `next-keys`, `show` and `redraw-everything`: a method added to one is added to the other.

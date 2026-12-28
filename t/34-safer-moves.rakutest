@@ -1,0 +1,193 @@
+# Copyright Nige Ltd. Author: Nigel Hamilton.
+
+# What makes a change from the command line safe to let a program make:
+# trying it first, saying who and why, the track of what was kept, a file
+# that is never left half written, a move that cannot run for ever, and
+# naming a section or a folder in place of counting lines.
+use v6;
+use lib 'lib';
+use lib 't/lib';
+
+use Test;
+use NX1::CLI::Request;
+use NX1::Document::Folder;
+use NX1::JSON;
+use NX1::Text::Sections;
+use NX1Test;
+
+plan 61;
+
+my $folder = scratch-folder();
+
+# nx1's own folders are in the scratch folder, so nothing of the
+# person's is read or written, here or by the nx1 the tests run
+%*ENV<XDG_STATE_HOME>  = $folder.add('state').Str;
+%*ENV<XDG_CONFIG_HOME> = $folder.add('config').Str;
+
+sub file (Str $name, Str $text) {
+    my $path = $folder.add($name);
+    $path.spurt($text);
+    return $path.Str;
+}
+
+my $moves = $folder.add('config').add('nx1').add('moves');
+$folder.add('config').mkdir;
+$folder.add('config').add('nx1').mkdir;
+$moves.mkdir;
+$moves.add('stuck').spurt("#!/bin/sh\nsleep 20\n");
+$moves.add('stuck').chmod(0o755);
+
+sub request (*@args) { NX1::CLI::Request.from(@args) }
+
+# --- what the command line asks for
+
+ok request('replace', 'f.md', 'a', 'b', '--try').is-a-try, '--try asks for the change to be tried only';
+is request('replace', 'f.md', 'a', 'b', '--by=tidy-bot').by, 'tidy-bot', '--by says who is asking';
+is request('replace', 'f.md', 'a', 'b', '--because=the tax went up').because, 'the tax went up', '--because says why';
+is request('show', 'f.raku', '--section=sub total').section, 'sub total', '--section names a section by words on its first line';
+is request('track', 'f.md').wants, 'track', 'track asks for the changes kept';
+ok request('track').complaint.contains('nx1 track <file>'), 'and says how it is asked for when no file is named';
+is request('replace', 'f.md', '--', '--try', '--by=x').words.join('|'), '--try|--by=x', 'after --, these are text too';
+
+# --- a change tried, and nothing changed
+
+my $path = file('shop.raku', "sub total \{\n    my \$tax = 12;\n    return \$tax;\n\}\n\nsub tax \{\n    return 12;\n\}\n");
+my $as-it-was = $path.IO.slurp;
+
+my ($exit, $out, $err) = nx1('replace', $path, '= 12', '= 20', '--try', '--json');
+my %tried = value-of-json($out);
+is %tried<happened>, 'would-change', 'a change that is tried says what it would do';
+is %tried<after>.join('|'), '    my $tax = 20;', 'with the lines as they would be';
+nok %tried<kept>, 'and that nothing is kept';
+is $exit, 0, 'ending well';
+is $path.IO.slurp, $as-it-was, 'the file is left as it was';
+
+($exit, $out, $err) = nx1('track', $path);
+is $out, '', 'and nothing is on its track';
+
+($exit, $out, $err) = nx1('replace', $path, '= 12', '= 20', '--try');
+ok $out.contains('tried only: nothing is changed'), 'in words, the title of a try says nothing is changed';
+ok $out.contains('the same without --try'), 'and how to make the change';
+
+($exit, $out, $err) = nx1('replace', $path, 'zebra', 'horse', '--try');
+is $exit, 1, 'a change that cannot be made fails when it is tried, as it would for real';
+
+# --- who and why, and the track
+
+($exit, $out, $err) = nx1('replace', $path, '= 12', '= 20', '--by=price-bot', '--because=the tax went up', '--json');
+my %made = value-of-json($out);
+is "%made<by>|%made<because>", 'price-bot|the tax went up', 'a change says who asked for it and why';
+($exit, $out, $err) = nx1('replace', $path, 'return 12', 'return 20');
+
+($exit, $out, $err) = nx1('track', $path, '--json');
+my %track = value-of-json($out);
+is %track<schema>, 'nx1-track/1', 'the track is JSON under a schema of its own';
+is %track<changes>.elems, 2, 'with every change kept, the oldest first';
+my %first = %track<changes>[0];
+is "%first<number>|%first<move>|%first<first>", '1|replace|2', 'each says its number, its move and its first line';
+is "%first<by>|%first<because>", 'price-bot|the tax went up', 'who asked and why';
+is %first<before>.join('|') ~ ' -> ' ~ %first<after>.join('|'), '    my $tax = 12; ->     my $tax = 20;', 'what went and what came';
+ok %first<made-at>.starts-with('20') && %first<made-at>.ends-with('Z'), 'and when, as UTC';
+nok %first<seen>, 'and that the person has not stepped back to it yet';
+is %track<changes>[1]<by>, '', 'a change nobody put a name to has none';
+
+($exit, $out, $err) = nx1('track', $path);
+my @rows = $out.lines;
+is @rows.elems, 2, 'into a pipe, the track is a line a change';
+is @rows[0].split("\t")[0, 2, 3, 4, 5].join('|'), '1|replace|2|price-bot|the tax went up', 'its number, when, its move, its line, who and why';
+is $exit, 0, 'ending well';
+
+($exit, $out, $err) = nx1('track', $folder.add('none.txt').Str);
+is "$exit|$out", '0|', 'a file with nothing kept has an empty track, which is no failure';
+
+($exit, $out, $err) = nx1('undo', $path);
+($exit, $out, $err) = nx1('track', $path);
+is $out.lines.elems, 1, 'a change taken back is off the track';
+
+($exit, $out, $err) = nx1('undo', $path, '--try', '--json');
+is value-of-json($out)<happened>, 'would-change', 'undo can be tried too';
+($exit, $out, $err) = nx1('track', $path);
+is $out.lines.elems, 1, 'and takes nothing back';
+
+# --- a file is written whole, or not at all
+
+my $kept = file('kept.txt', "pear\n");
+$kept.IO.chmod(0o640);
+nx1('replace', $kept, 'pear', 'plum');
+is $kept.IO.slurp, "plum\n", 'a change is written';
+is $kept.IO.mode.Str, '0640', 'and the file keeps who may read and write it';
+is $folder.dir.grep({ .basename.contains('.nx1-') }).elems, 0, 'with nothing left beside it';
+
+my $link = $folder.add('link.txt');
+$kept.IO.symlink($link);
+nx1('replace', $link.Str, 'plum', 'fig');
+ok $link.l, 'a link to a file stays a link';
+is $kept.IO.slurp, "fig\n", 'and the file it names is the one changed';
+
+# --- a move that does not end is stopped
+
+%*ENV<NX1_MOVE_SECONDS> = '1';
+my $began = now;
+($exit, $out, $err) = nx1('stuck', $kept);
+%*ENV<NX1_MOVE_SECONDS>:delete;
+is $exit, 1, 'an added move that runs too long fails';
+ok $err.contains('still running after 1 seconds'), 'saying how long it was given';
+ok now - $began < 10, 'and it is stopped, not waited for';
+is $kept.IO.slurp, "fig\n", 'the file is left as it was';
+
+# --- a section, named by words on its first line
+
+my @lines = "sub total \{\n    my \$tax = 12;\n\n    return \$tax;\n\}\n\nsub tax \{\n    return 12;\n\}\nlast\n".lines;
+is stretch-of-section-named(@lines, 'sub total').Str, 'lines 1 to 5', 'a section is the line that opens it, the lines under it, and the line that closes it';
+is stretch-of-section-named(@lines, 'sub tax').Str, 'lines 7 to 9', 'wherever it is';
+is stretch-of-section-named(("key:\n  one: 1\n  two: 2\nnext: 3\n".lines), 'key').Str, 'lines 1 to 3', 'a section nothing closes ends at its last line';
+throws-like { stretch-of-section-named(@lines, 'zebra') }, Exception, message => /'no line of it holds "zebra"'/, 'words on no line name no section';
+throws-like { stretch-of-section-named(@lines, 'return') }, Exception, message => /'on no line that opens a section'/, 'nor do words on lines that open none';
+throws-like { stretch-of-section-named(@lines, 'sub') }, Exception, message => /'opens sections at lines 1, 7'/, 'words that several sections open with are said to be too few';
+
+$path = file('sections.raku', @lines.join("\n") ~ "\n");
+($exit, $out, $err) = nx1('show', $path, '--section=sub tax');
+is $out, "7\tsub tax \{\n8\t    return 12;\n9\t\}\n", 'nx1 show --section prints that section';
+($exit, $out, $err) = nx1('replace', $path, '12', '20', '--section=sub tax', '--all');
+is $path.IO.lines[1, 7].join('|'), '    my $tax = 12;|    return 20;', 'nx1 replace --section changes that section only';
+($exit, $out, $err) = nx1('show', $path, '1-2', '--section=sub tax');
+ok $exit == 1 && $err.contains('name the lines or a section, not both'), 'lines and a section together are refused';
+($exit, $out, $err) = nx1('show', $path, '--section=zebra');
+ok $exit == 1 && $err.contains('no line of it holds "zebra"'), 'and so is a section that is not there';
+
+# --- a folder, in place of a file
+
+my $tree = $folder.add('tree');
+$tree.mkdir;
+$tree.add('deep').mkdir;
+$tree.add('.hidden').mkdir;
+$tree.add('a.txt').spurt("pear\nthe cat\n");
+$tree.add('deep').add('b.txt').spurt("a cat here\n");
+$tree.add('.hidden').add('c.txt').spurt("hidden cat\n");
+$tree.add('z.bin').spurt(Blob.new(99, 97, 116, 0, 1, 2));
+
+is text-files-under($tree).map({ .basename }).join(' '), 'a.txt b.txt', 'the text files under a folder leave out hidden ones and ones that are not text';
+
+($exit, $out, $err) = nx1('find', $tree.Str, 'cat');
+my @hits = $out.lines;
+is @hits.elems, 2, 'nx1 find looks through every text file under a folder';
+is @hits[0], $tree.add('a.txt').Str ~ "\t2\t5\tthe cat", 'each place says its file first';
+ok @hits[1].starts-with($tree.add('deep').add('b.txt').Str ~ "\t1\t3"), 'however deep';
+
+($exit, $out, $err) = nx1('find', $tree.Str, '<< cat >>', '--regex', '--json');
+my %found = value-of-json($out);
+is %found<hits>.map({ .<file>.IO.basename }).join(' '), 'a.txt b.txt', 'as JSON, each hit names its file';
+is %found<stamp>, '', 'and a folder has no stamp';
+
+($exit, $out, $err) = nx1('replace', $tree.Str, 'cat', 'dog');
+is $exit, 1, 'a change is made to one file: a folder is refused';
+
+# --- the help still fits
+
+($exit, $out, $err) = nx1('help');
+ok $out.lines.elems <= 20, 'nx1 help fits a small window';
+ok $out.contains('nx1 track <file>') && $out.contains('nx1 walk <name>'), 'and names the track and a track';
+($exit, $out, $err) = nx1('moves');
+ok $out.contains('  track '), 'nx1 moves lists track among nx1\'s own';
+
+remove-folder($folder);

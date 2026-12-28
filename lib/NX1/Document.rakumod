@@ -1,5 +1,6 @@
 # Copyright Nige Ltd. Author: Nigel Hamilton.
 
+use NX1::Settings;
 use NX1::Words;
 
 #| The file being edited: where it lives, how its lines end and how it is
@@ -9,6 +10,11 @@ unit class NX1::Document;
 
 my constant UNIX-ENDING = "\n";
 my constant DOS-ENDING  = "\r\n";
+
+# Settings get short names of their own here. Raku++ reads a full name such
+# as NX1::Settings::BESIDE-PREFIX as a call when an operator follows it.
+my constant BESIDE-PREFIX = NX1::Settings::BESIDE-PREFIX;
+my constant BESIDE-SUFFIX = NX1::Settings::BESIDE-SUFFIX;
 
 #| where the file lives; '' for a new buffer that has no name yet
 has Str $.path is rw = '';
@@ -43,12 +49,15 @@ method has-changed-on-disk (--> Bool) {
     return self!as-it-is-now ne $!as-last-seen;
 }
 
-#| what the file on disk looks like now
+#| What the file on disk looks like now: when it was written, how big it
+#| is, and which file on the disk it is. nx1 writes a file as a new one
+#| that takes its name, so the last tells two of its writes apart even
+#| when they fall in the same instant and leave the same size.
 method !as-it-is-now (--> Str) {
     return '' unless self.is-on-disk;
 
     my $file = $!path.IO;
-    return $file.modified.Num ~ ' ' ~ $file.s;
+    return ($file.modified.Num, $file.s, (try $file.inode) // 0).join(' ');
 }
 
 #| The file's stamp: a word that is the same for as long as the file on
@@ -56,7 +65,7 @@ method !as-it-is-now (--> Str) {
 #| program that read the file can hand it back to say "only if it is
 #| still as I read it". '' for a file that is not there.
 method stamp (--> Str) {
-    return self!as-it-is-now.subst(' ', '-');
+    return self!as-it-is-now.subst(' ', '-', :g);
 }
 
 #| the complaint about a file that would not be read
@@ -96,7 +105,7 @@ method read {
 #| the file's own. Gives back how many lines were written.
 method write-to (Str $path, @lines --> Int) {
     my $bytes   = self.bytes-of(@lines);
-    my $written = try $path.IO.spurt($bytes);
+    my $written = (try written-whole($path, $bytes)) // (try $path.IO.spurt($bytes));
     die phrase('file.cannot-write', :$path, reason => reason-in($!)) without $written;
 
     $!path         = $path;
@@ -153,6 +162,31 @@ method !latin1-text-in (Blob $bytes --> Str) {
 
 #| Does every line break in the text have a carriage return before it?
 #| Split on "\r\n", a text of that kind leaves no bare "\n" in any piece.
+#| Write a file that is there already whole: the bytes go to a file
+#| beside it, which then takes its name, so the file is never left half
+#| written. True once done. It says nothing for a file that has to be
+#| written in place: a new one, a link, or one in a folder that will
+#| take no new file.
+sub written-whole (Str $path, Blob $bytes) {
+    my $file = $path.IO;
+    return Any unless $file.f;
+    return Any if $file.l;
+
+    my $beside  = $file.sibling(BESIDE-PREFIX ~ $file.basename ~ BESIDE-SUFFIX ~ $*PID);
+    my $swapped = try swapped-in($beside, $file, $bytes);
+    try $beside.unlink without $swapped;
+    return $swapped;
+}
+
+#| the file beside is written, given the file's own permissions, and
+#| takes its name
+sub swapped-in (IO::Path $beside, IO::Path $file, Blob $bytes --> Bool) {
+    $beside.spurt($bytes);
+    $beside.chmod($file.mode.Int);
+    $beside.rename($file);
+    return True;
+}
+
 sub ends-lines-the-dos-way (@pieces --> Bool) {
     return False if @pieces.elems < 2;
     return @pieces.grep(*.contains(UNIX-ENDING)).elems == 0;

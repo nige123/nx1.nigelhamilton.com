@@ -12,7 +12,7 @@ first.
   [jmp](https://github.com/nige123/jmp.nigelhamilton.com). Tab finishes
   the word you are typing.
 - **Safe.** A change a program makes is exact, is refused if the file
-  has moved on, is kept so that it can be taken back, and is on a trail
+  has moved on, is kept so that it can be taken back, and is on a track
   you step back along to read what was done. Unsaved text is never
   silently lost.
 - **Extensible.** Any program that reads lines and writes lines is a
@@ -109,16 +109,19 @@ nx1                             start a new buffer
 nx1 <file>                      edit a file
 nx1 +<line> <file>              edit a file, starting at a line
 nx1 +<line>,<column> <file>     ... and at a column of it
+nx1 walk <name>                 edit at each step a track of yours lists
 
 nx1 show <file> [<lines>]       print a file's lines, numbered
 nx1 find <file> <text>          say where some text is; --regex for a Raku regex
 nx1 replace <file> <old> <new>  swap one stretch of text for another
 nx1 undo <file>                 take the last such change back
-nx1 moves                       every move by name, yours included
+nx1 track <file>                track changes to it: when, by what, who and why
+nx1 moves                       every move and track by name, yours included
 nx1 mcp                         serve the moves as tools, for a program
 
 nx1 help                        show the command line
 nx1 help moves                  how to add a move of your own
+nx1 help tracks                 how to add a track of your own
 nx1 help mcp                    the tools a program is offered
 nx1 version                     show the version
 nx1 welcome                     play the welcome again
@@ -144,7 +147,7 @@ the ones to start with:
 | `^R` | read another file in at the cursor |
 | `^W` | search |
 | `^N` / `^P` | on to the next one, or back: the next match, or the next place changed |
-| `^B` | walk the other trail: your changes, or the matches |
+| `^B` | walk the next track: your changes, the matches, or one of your own |
 | `^\` | replace: yes, no, or all, at each match |
 | `^_` | go to a line (`12`), or a line and column (`12,5`) |
 | `^J` | jump with jmp: search in files for the word at the cursor |
@@ -180,27 +183,51 @@ of the one you were editing. `Backspace` goes up a folder, a letter goes
 to the next name that starts with it, and `^X` closes the list. Unsaved
 text is asked about before it is left.
 
-## The next one, and the trail
+## The next one, and the track
 
 `^N` goes on to the next one and `^P` back to the one before (`F8` and
-`F7` do the same). There are two things to walk, and they point
-different ways:
+`F7` do the same). What they walk is a **track**: a line of places,
+one after another. There are three:
 
 - **The matches lie ahead.** After a search, `^N` is the next match down
   the text, and the status line says where you are and what comes next:
   `match 3 of 12 · next: line 108`. At the last one it says so, and the
   next step goes round to the first.
-- **The changes lie behind: they are the trail.** With nothing searched
+- **The changes lie behind: nx1 tracks them.** With nothing searched
   for, `^P` steps back to the latest change, then to the one made before
   it, and so on to the first: `change 4 of 5 · back: line 12`. `^N`
   comes forward again. A place moves with its line as you edit above it,
-  and a change you undo is no longer on the trail.
+  and a change you undo is no longer on the track.
 
-The trail holds the changes of this sitting, and before them the ones
+- **A track of your own is a list from a program.** Any program that
+  prints places, as `grep -n` and compilers do, is a track: the failing
+  tests, the TODOs, the errors of a build. `^N` is its next step, in
+  whatever file that is: `todo step 3 of 9 · next step:
+  lib/Shop.rakumod:40`. [Tracks of your own](#tracks-of-your-own) has
+  the rest.
+
+`^B` puts down the track in hand and takes up the next: the changes,
+the matches, one of your own, and round again.
+
+### Reviewing what a program changed
+
+The track of changes holds the changes of this sitting, and before them the ones
 made to the file from the command line or by a program since you last
-looked: open the file and nx1 says how many places were changed, and `^P`
-steps back through them. `^B` puts the matches down and takes up the trail, or the other
-way round.
+looked. Open the file and nx1 says how many places were changed. `^P`
+steps back to each, and shows it:
+
+```text
+     [ change 2 of 3 · replace by price-bot: the tax went up · ^Z takes it back ]
+ -     my $tax = 12;
+ +     my $tax = 20;
+```
+
+The status line says which move made the change, who asked for it and
+why, when they said. Under it are the lines that went and the lines that
+came. Press `^Z` there and that one change is taken back, whichever of
+the changes it was, and the rest stay; `^Z` again puts it back, since
+taking it back is a change of your own. The offer lasts for that one
+key, and is made only while the lines stand as the program left them.
 
 ## Completion
 
@@ -292,6 +319,7 @@ nx1 show notes.md 10-40         print lines 10 to 40, numbered
 nx1 find notes.md cat           say where "cat" is: line, column, text
 nx1 replace notes.md cat dog    swap "cat" for "dog", where it is there once
 nx1 undo notes.md               take that back
+nx1 track notes.md              track changes: list the ones kept for it
 nx1 moves                       list every move by name
 ```
 
@@ -333,8 +361,38 @@ Changes made this way are **kept**, 50 to a file, in nx1's own folder
 the last one back, as long as the lines it changed are still as it left
 them. And the next time you open the file in nx1, it says how many
 changes were made from the command line, and `^P` steps back through
-them, the latest first: the quick way to read what a script or an agent
-did.
+them, the latest first, showing each and offering to take it back: the
+quick way to [review what a script or an agent did](#reviewing-what-a-program-changed).
+
+`nx1 track` tracks changes without the editor: one narrative of what
+was done to the file, the oldest first.
+
+```text
+nx1 track: lib/Shop.rakumod, 2 changes kept, the oldest first
+
+  1  2026-12-28T08:13:54Z  replace  line 2   by price-bot: the tax went up
+  2  2026-12-28T08:20:02Z  tidy     lines 1 to 9   (not yet stepped back to in nx1)
+
+next:  nx1 undo lib/Shop.rakumod     takes back the last, tidy
+```
+
+Three options make a change safer to ask for:
+
+- **`--try`** does everything but write. The receipt says what would
+  change, and the file and its track are left as they were.
+- **`--by=<name>` and `--because=<why>`** are kept with the change, and
+  shown on the track and in the editor. A program that edits for you
+  should say who it is and why.
+- **`--section=<words>`** names the lines to work on by what is on the
+  first of them, in place of counting: `nx1 show lib/Shop.rakumod
+  --section='sub total'`, `nx1 replace lib/Shop.rakumod 12 20
+  --section='sub total'`. A section is a line, the lines indented under
+  it, and the line that closes them. Words that several sections open
+  with are refused, with the lines they are on.
+
+`nx1 find` takes a folder in place of a file, and looks through every
+text file under it: each place then says its file first. Hidden files
+and folders are left out, and so are files that are not text.
 
 ### Adding a move of your own
 
@@ -365,6 +423,8 @@ nx1's own moves can be done by name there too (`^G` lists them).
 - **Ending badly changes nothing.** If the move ends with anything but
   0, the text is left as it was and the first thing the move said on
   standard error is shown.
+- **It may run for 30 seconds.** A move still running then is stopped,
+  and the text is left as it was. `NX1_MOVE_SECONDS` gives it longer.
 - **It is told about the text**: `NX1_FILE`, `NX1_FIRST_LINE` and
   `NX1_LAST_LINE`; and inside nx1, `NX1_LINE` and `NX1_COLUMN`, where the
   cursor is.
@@ -375,6 +435,38 @@ nx1's own moves can be done by name there too (`^G` lists them).
   comes first. nx1's own names cannot be taken.
 - `XDG_CONFIG_HOME` and `XDG_STATE_HOME` move the two folders, as they do
   for other programs.
+
+### Tracks of your own
+
+A **track** of your own is a program that lists places to go to next.
+Put it in `~/.config/nx1/tracks` and make it runnable; it prints a step
+a line, the way `grep -n` does:
+
+```sh
+#!/bin/sh
+# nx1-track: every TODO under here
+grep -rn TODO "${1:-.}"
+```
+
+```text
+nx1 walk todo lib               open nx1 at the first step; ^N is the next one
+nx1 walk todo lib | wc -l       into a pipe, the steps are printed
+```
+
+Inside nx1, `^]` and the track's name takes it up, with any words after
+the name handed to the program. `^N` then goes from step to step, from
+file to file, and round again at the last; unsaved text is asked about
+before a file is left.
+
+- **A step is `file:line: what is there`**, with `:column` after the
+  line when there is one. Any other line the program prints is passed
+  over, so a compiler's errors and a test run's failures are steps
+  already.
+- **How the program ends does not matter** when it listed steps: `grep`
+  ends badly when it finds nothing, and a test run when a test fails.
+- **It says what it lists** in a comment in its own file: the words
+  after `nx1-track:` are what `nx1 moves` shows for it.
+- A track may run as long as a move may, and is stopped the same way.
 
 ### For a program
 
@@ -401,9 +493,17 @@ nx1 moves --json                every move, what it does, how it is asked for
 - **Into a pipe**, `nx1 find` prints each place alone: its line, its
   column and its text, parted by tabs. Text that is not there is no
   failure: nothing is printed.
-- The schemas are `nx1-show/1`, `nx1-find/1`, `nx1-change/1` and
-  `nx1-moves/1`. A part may be added to one; none is renamed or taken
-  away without a new number.
+- **A change that is tried** (`--try`) says `"happened":"would-change"`
+  and `"kept":false`: nothing was written.
+- **Who and why** go with `--by=` and `--because=`, and come back in the
+  receipt and in `nx1 track --json`, which lists every change kept: its
+  number, when, its move, its first line, what went and came, who, why,
+  and whether the person has stepped back to it in nx1 yet.
+- **`nx1 walk <name> --json`** lists a track's steps: file, line, column
+  and text.
+- The schemas are `nx1-show/1`, `nx1-find/1`, `nx1-change/1`,
+  `nx1-moves/1`, `nx1-track/1` and `nx1-steps/1`. A part may be added to
+  one; none is renamed or taken away without a new number.
 
 ### As tools, over MCP
 
@@ -415,8 +515,8 @@ command `nx1 mcp` and it finds the tools:
 { "command": "nx1", "args": ["mcp"] }
 ```
 
-- **The tools** are `show`, `find`, `replace`, `undo` and `moves`, and
-  every move you have added, each under its own name with what it says
+- **The tools** are `show`, `find`, `replace`, `undo`, `track` and
+  `moves`, and every move you have added, each under its own name with what it says
   it does. Add a filter to `~/.config/nx1/moves` and the program has a
   new tool the next time it asks.
 - **Each answers** with the line of JSON the command gives with
@@ -425,6 +525,11 @@ command `nx1 mcp` and it finds the tools:
 - **A stamp** from `show` is handed back to `replace` as `stamp`, and a
   regex is asked for with `regex`. A regex that could run code is
   refused, as on the command line.
+- **A change takes `try`, `because` and `section`**, as the command line
+  does. Who made it is the name the program gave of itself when it said
+  hello, so every change a tool makes is on the track under that name.
+- **`find` takes a folder** as its file, and each hit then names its
+  file.
 - nx1 answers on standard input and output, a message a line, and writes
   nothing else there. Typed at a terminal, `nx1 mcp` says what it is for.
 
@@ -469,6 +574,12 @@ highlighted on its first line only.
   same; the bytes differ. The status line says so when such a file is
   opened.
 - **Writing over another file is asked about** first.
+- **A file is written whole, or not at all.** What is to be written goes
+  to a file beside yours first and then takes its name, so nothing that
+  reads your file ever finds half of it, and a write that fails leaves
+  the old text. Who may read and write the file is kept, and a link to a
+  file stays a link. A second name for the same file (a hard link) is
+  left on the old text.
 - **A move from the command line writes the file at once.** There is
   nobody to ask, so it is the change itself that is kept, to be taken
   back with `nx1 undo`. If you have the file open in nx1 with changes of
@@ -482,11 +593,12 @@ highlighted on its first line only.
 
 More is to come. These are not in this release: selecting part of a
 line, more than one file at a time, highlighting for more languages,
-walking jmp's hits or a command's errors as the next one, folding
+walking jmp's hits as the next one, folding
 Markdown by its headings, line numbers, soft wrapping of long lines, a config file, the mouse, suspending with
-`^Z`, and reading from standard input. For moves by name: a time limit
-on an added move, moves that take a place within a line, what a regex
-captured in what replaces it, and finding in more than one file. Windows is not supported: nx1 asks
+`^Z`, and reading from standard input. For moves by name: moves that take a place within a line, what a regex
+captured in what replaces it, taking back a change that is not the last
+from the command line (the editor does it at a step), and a track as a
+tool over MCP. Windows is not supported: nx1 asks
 `stty` for the terminal.
 
 ## Requirements

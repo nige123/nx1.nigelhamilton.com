@@ -3,7 +3,7 @@
 #| The version of nx1: said by `nx1 version` and in the title bar.
 unit module NX1::Version;
 
-our constant VERSION = '2';
+our constant VERSION = '3';
 
 #| Is a version newer than another? Each is numbers, the first counting
 #| most: 2 is newer than 1, 1.10 than 1.9, and 1.1 than 1.

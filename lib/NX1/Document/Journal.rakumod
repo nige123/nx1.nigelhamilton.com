@@ -31,8 +31,8 @@ method of (Str $path) {
 
 #| Keep a change that a move has just made. Only so many are kept: the
 #| oldest go. False when it could not be written down.
-method keep (NX1::Text::Change $change, Str :$move --> Bool) {
-    @!entries.push(Entry.of($change, :$move));
+method keep (NX1::Text::Change $change, Str :$move, Str :$by = '', Str :$because = '' --> Bool) {
+    @!entries.push(Entry.of($change, :$move, :$by, :$because));
     @!entries.shift while @!entries.elems > JOURNAL-KEEPS;
     return self!write;
 }
@@ -49,16 +49,21 @@ method forget-newest (--> Bool) {
     return self!write;
 }
 
-#| Where the changes the person has not been shown are, as the text
-#| stands after all of them: a later change above a place moves it, and
-#| one that takes its line for its own takes its place.
-method places-unseen {
-    my @places;
+#| The changes the person has not been shown, each paired with where it
+#| is as the text stands after all of them: a later change above a place
+#| moves it, and one that takes its line for its own takes its place.
+method unseen {
+    my @unseen;
     for @!entries -> $entry {
-        @places = @places.map({ $entry.change.where-it-leaves($_) }).grep({ .defined });
-        @places.push($entry.change.cursor-after) unless $entry.is-seen;
+        @unseen = @unseen.map({ Pair.new(.key, $entry.change.where-it-leaves(.value)) }).grep({ .value.defined });
+        @unseen.push(Pair.new($entry, $entry.change.cursor-after)) unless $entry.is-seen;
     }
-    return @places.List;
+    return @unseen.List;
+}
+
+#| where those changes are
+method places-unseen {
+    return self.unseen.map({ .value }).List;
 }
 
 #| the person has been shown every change so far

@@ -8,14 +8,19 @@ use NX1::Text::Difference;
 use NX1::Text::Stretch;
 use NX1::UI::Asker;
 use NX1::UI::Keymap;
+use NX1::UI::Moves::Walking;
 use NX1::UI::Screen;
+use NX1::Track::Added;
+use NX1::Track::Shelf;
 use NX1::Words;
 
 #| The move that does a move by name. It asks for the name, and the
 #| first part of one will do when no other starts that way. One of
 #| nx1's own is done as its key would do it. One the person has added
 #| is given the lines selected, or all of them, and what it writes
-#| takes their place as one change, which undo takes back.
+#| takes their place as one change, which undo takes back. A track the
+#| person has added is taken up: its steps become the next one. Words
+#| typed after the name are handed to the program.
 unit class NX1::UI::Moves::ByName;
 
 my constant MOVES-NAMED-AT-MOST = 4;    # how many the status line names when several fit
@@ -25,6 +30,7 @@ has NX1::Editor     $.editor;       # the text, and the cursor in it
 has NX1::UI::Screen $.screen;       # where remarks are made
 has NX1::UI::Asker  $.asker;        # asks for the move's name
 has &.do-at-a-key;                  # does one of nx1's own moves, the way its key would
+has NX1::UI::Moves::Walking $.walking;      # takes up the steps of a track
 
 #| ask which move, and do it
 method do-a-move {
@@ -32,26 +38,45 @@ method do-a-move {
     return $!asker.cancelled without $typed;
     return $!asker.cancelled if $typed.trim eq '';
 
-    my $name  = $typed.trim;
+    my @typed = $typed.words;
+    my $name  = @typed[0];
     my @meant = moves-meant-by($name);
     return $!screen.remark(phrase('remark.no-such-move', :$name)) unless @meant.elems;
     return $!screen.remark(phrase('remark.several-moves', :$name, moves => some-of(@meant))) if @meant.elems > 1;
 
-    self!do(@meant[0]);
+    self!do(@meant[0], @typed[1 .. @typed.end]);
 }
 
-#| do a move by its whole name: nx1's own, or one that was added
-method !do (Str $name) {
+#| do what a whole name names: a move of nx1's own, a move that was
+#| added, or a track that was
+method !do (Str $name, @words) {
     return &!do-at-a-key($name) if is-nx1s-own($name);
-    self!do-added(added-move-named($name));
+
+    my $move = added-move-named($name);
+    return self!do-added($move, @words) with $move;
+    self!take-up(added-track-named($name), @words);
+}
+
+#| List a track's steps and take them up. A track that cannot be run, or
+#| lists none, leaves what is in hand as it was and says so.
+method !take-up (NX1::Track::Added $track, @words) {
+    my $steps = try $track.steps(@words);
+    return $!screen.remark(phrase('remark.move-failed', name => $track.name, complaint => $!.message)) without $steps;
+    return $!screen.remark(phrase('walk.no-steps', name => $track.name)) unless $steps.elems;
+
+    $!walking.take-up-steps($track.name, $steps);
 }
 
 #| Give an added move its lines and put what it writes in their place.
 #| One that ends badly changes nothing, and what it said is the remark.
-method !do-added (NX1::Move::Added $move) {
+method !do-added (NX1::Move::Added $move, @words) {
     my @lines    = $!editor.buffer.lines;
     my $stretch  = self!stretch-to-work-on(@lines);
-    my $new-text = try $move.new-text-for($stretch.text-in(@lines), told => self!told-about($stretch));
+    my $new-text = try $move.new-text-for(
+        $stretch.text-in(@lines),
+        told  => self!told-about($stretch),
+        words => @words,
+    );
     return $!screen.remark(phrase('remark.move-failed', name => $move.name, complaint => $!.message)) without $new-text;
 
     my $change = change-between(@lines, $stretch.put-into(@lines, $new-text));
@@ -82,7 +107,7 @@ method !told-about (NX1::Text::Stretch $stretch) {
 #| The moves a typed name could mean: the one called exactly that, or
 #| every one that starts that way. nx1's own come before those added.
 sub moves-meant-by (Str $typed) {
-    my @names = (|all-moves(), |added-moves().map({ .name })).unique;
+    my @names = (|all-moves(), |added-moves().map({ .name }), |added-tracks().map({ .name })).unique;
     my @exact = @names.grep({ $_ eq $typed });
     return @exact if @exact.elems;
     return @names.grep({ .starts-with($typed) }).Array;

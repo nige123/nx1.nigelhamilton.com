@@ -1,11 +1,11 @@
 <!-- Copyright Nige Ltd. Author: Nigel Hamilton. -->
 # Changes
 
-## Release 3 (not yet released)
+## Release 3 (2026-12-28)
 
 ### Summary
 
-Moves by name, and the trail. What nx1 does to a file it now also does from the command line and as tools over MCP, with no screen, for a script or a coding agent; any filter you have is a move you can add; and the changes made that way are a trail you step back along in the editor.
+Moves by name, and tracks. What nx1 does to a file it now also does from the command line and as tools over MCP, with no screen, for a script or a coding agent; any filter you have is a move you can add; the changes made that way are tracked, with who made each and why, and in the editor you step back to each, see it, and can take it back; and any program that lists places is a track of your own to walk, a step at a time.
 
 ### Highlights
 
@@ -15,10 +15,21 @@ Moves by name, and the trail. What nx1 does to a file it now also does from the 
 - A move of your own is any program that reads lines and writes lines, put in `~/.config/nx1/moves`: `nx1 sort-lines notes.md 3-9`. `nx1 moves` lists them, and `nx1 help moves` shows how to add one.
 - `nx1 mcp` serves the moves as tools to a program that speaks the Model Context Protocol, the ones you added included. `nx1 help mcp` lists them.
 - Inside nx1, `^]` asks what next at a `>` and does a move by name, on the lines selected or all of them, as one change that `^Z` takes back.
-- The changes are a trail. `^P` steps back to the latest change, then the one before it; `^N` comes forward. Open a file that was changed from the command line and nx1 says how many changes were made, and `^P` steps back through them.
+- nx1 tracks changes. A track is a line of places that `^N` and `^P` walk, and the changes are one: `^P` steps back to the latest change, then the one before it; `^N` comes forward. Open a file that was changed from the command line and nx1 says how many changes were made, and `^P` steps back through them.
+
+- A track of your own is a list of places from a program: put one that prints `file:line: text` lines in `~/.config/nx1/tracks` and `nx1 walk <name>` opens nx1 at its first step, with `^N` the next one, from file to file. `^]` takes a track up by name inside nx1. `nx1 help tracks` shows how to add one.
+- Stepping back to a change a program made shows it: the move, who asked and why, and under the status line the lines that went and came. `^Z` there takes that one change back.
+- `nx1 track <file>` tracks changes without the editor: it lists the ones kept for a file, when, by what move, who and why. `--by=` and `--because=` say who and why; over MCP the program's own name is kept with each change.
+- `--try` does a change without writing it, and says what it would do.
+- `--section=<words>` names a section by what is on its first line, in place of counting lines.
+- `nx1 find` takes a folder, and looks through every text file under it.
+- A file is written whole or not at all: it is never left half written. An added move still running after 30 seconds is stopped.
 
 ### Upgrading
 
+- `walk` and `track` are commands when they come first, with the others. A file of one of those names is edited as `nx1 ./walk`.
+- `^B` goes round the tracks there are to walk (the changes, the matches, one of your own) and no longer only swaps two.
+- A program that reads `nx1-change/1` may now see `"happened":"would-change"`, for a change asked for with `--try`.
 - `^]` now does a move by name. It used to do what `Tab` does: `Tab` still completes.
 - With nothing searched for, `^N` and `^P` walk the changes in the order they were made, and no longer in the order they come in the text. Matches of a search are walked as before.
 - `show`, `find`, `replace`, `undo`, `moves` and `mcp` are commands when they come first. A file of one of those names is edited as `nx1 ./show`.

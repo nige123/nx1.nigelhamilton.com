@@ -294,6 +294,12 @@ method note-changes-made-earlier (@places) {
     $!history.begin-with-places(@places);
 }
 
+#| which of the changes made earlier a place is at now: its number among
+#| the places noted, or none
+method earlier-change-at (Place $place) {
+    return $!history.earlier-place-on($place.line);
+}
+
 #| the places the text stands changed at in this sitting
 method places-changed {
     return $!history.places-changed;

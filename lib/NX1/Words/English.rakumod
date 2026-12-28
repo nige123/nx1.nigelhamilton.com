@@ -11,41 +11,63 @@ my constant USAGE = q:to"USAGE";
 
         nx1 <file>                      -- edit a file; with no file, a new one
         nx1 +<line>[,<column>] <file>   -- ... starting at a line, and a column
+        nx1 walk <name>                 -- ... at each step a track of yours lists
 
         nx1 show <file> [<lines>]       -- print a file's lines, numbered
         nx1 find <file> <text>          -- where some text is; --regex for a Raku regex
         nx1 replace <file> <old> <new>  -- swap one stretch of text for another
         nx1 undo <file>                 -- take the last such change back
-        nx1 moves                       -- every move by name, yours included
-        nx1 mcp                         -- the moves as tools, for a program
+        nx1 track <file>                -- track changes to it: when, who and why
+        nx1 moves       nx1 mcp         -- every move and track by name; the moves as tools
 
-        nx1 help      nx1 version       -- this help; the version
-        nx1 welcome   nx1 update        -- the welcome again; the latest release
+        nx1 help    nx1 version    nx1 welcome    nx1 update
 
     A file named like a command: nx1 ./help. For a program to read: --json
     Inside nx1, Ctrl-G shows every key and Ctrl-X leaves.
 
     USAGE
 
+my constant HELP-TRACKS = q:to"TRACKS";
+
+    nx1 help tracks: a track is a list of places to go to next, from a program
+
+        nx1 walk <name> [<words>]       -- open nx1 at the first step; ^N is the next
+        ^] and its name                 -- inside nx1: take the track up as the next one
+
+    To add a track of your own, put a program in [-folder-]
+    and make it runnable. It prints a step a line, as grep -n does:
+
+        #!/bin/sh
+        # nx1-track: every TODO under here
+        grep -rn TODO "${1:-.}"
+
+        nx1 walk todo lib               -- lib/Shop.rakumod:40: TODO take the tax off
+
+    A step is <file>:<line>: <what is there>, with :<column> after the line if
+    there is one; other lines are passed over. A compiler's errors and a test
+    run's failures are steps already. nx1 moves lists your tracks.
+
+    TRACKS
+
 my constant HELP-MCP = q:to"MCP";
 
     nx1 help mcp: nx1's moves as tools, for a program that speaks MCP
 
     The program starts nx1 itself. Give it this command, and it finds the tools:
-
         nx1 mcp
 
     show      a file's lines, numbered, with a stamp of the file as read
     find      where some text is, or where a Raku regex matches
     replace   swap one stretch of text for another, or what a regex matches
     undo      take the last such change back
+    track     the changes kept for a file: when, by what, who and why
     moves     every move by name
     ...and every move you have added, each a tool under its own name.
 
-    A change answers with the lines that went and came. Hand a stamp back and
-    the change is made only if the file is still as it was read. Every change
-    is kept: nx1 undo takes it back, and in nx1 ^P steps back through them.
-    A regex matches text and runs no code: a block, a variable or a call is refused.
+    A change answers with the lines that went and came; try makes none, because
+    says why, section names the lines. Hand a stamp back and the change is made
+    only if the file is still as read. Every change is kept under the program's
+    name: nx1 undo takes it back, and in nx1 ^P steps back to each for review.
 
     MCP
 
@@ -67,6 +89,7 @@ my constant HELP-MOVES = q:to"MOVES";
 
     It is told NX1_FILE, NX1_FIRST_LINE and NX1_LAST_LINE. If it ends badly
     nothing changes, and the first thing it said is shown. nx1 moves lists them.
+    --try shows what a move would change; --section='sub total' names its lines.
 
     MOVES
 
@@ -93,7 +116,12 @@ my constant SENTENCES = %(
 
     'cli.help-moves'         => HELP-MOVES,
     'cli.help-mcp'           => HELP-MCP,
-    'cli.no-such-page'       => 'nx1 help has no page on [-page-]: nx1 help, nx1 help moves or nx1 help mcp',
+    'cli.help-tracks'         => HELP-TRACKS,
+    'cli.walk-needs-a-name'  => 'nx1 walk needs the name of a track: nx1 walk <name> (nx1 moves lists yours, and a file of that name is nx1 ./walk)',
+    'cli.no-such-track'       => 'nx1 walk: there is no track called [-name-] in [-folder-]: nx1 help tracks shows how to add one',
+    'walk.failed'            => 'nx1 walk [-name-]: [-complaint-]',
+    'walk.no-steps'          => '[-name-] lists no steps: there is nowhere to go next',
+    'cli.no-such-page'       => 'nx1 help has no page on [-page-]: nx1 help, nx1 help moves, nx1 help tracks or nx1 help mcp',
     'cli.find-needs-words'   => 'nx1 find needs a file and what to look for: nx1 find <file> <text>',
     'cli.needs-a-file'       => 'nx1 [-move-] needs a file: [-usage-] (a file of that name is nx1 ./[-move-])',
     'cli.replace-needs-both' => 'nx1 replace needs the text to go and the text to come: nx1 replace <file> <old> <new>',
@@ -105,9 +133,22 @@ my constant SENTENCES = %(
     'on-a-file.no-such-file'   => 'there is no such file',
     'on-a-file.has-changed'    => 'it has changed since it was read: read it again, then make the change',
     'on-a-file.no-such-lines'  => 'it has no [-lines-]',
+    'on-a-file.lines-or-section' => 'name the lines or a section, not both',
+    'section.not-found'        => 'no line of it holds "[-words-]"',
+    'section.opens-none'       => '"[-words-]" is in it, on no line that opens a section: a section is the lines indented under a line',
+    'section.found-several'    => '"[-words-]" opens sections at lines [-lines-]: give more of the line meant',
+    'folder.holds-too-many'    => 'the folder holds more than [-count-] text files: name a folder inside it',
     'added.could-not-run'      => '[-program-] could not be run',
     'added.said-nothing'       => 'it ended with [-ended-] and said nothing',
+    'added.took-too-long'      => 'it was still running after [-seconds-] seconds, and was stopped (NX1_MOVE_SECONDS gives a move longer)',
     'added.wrote-no-text'      => 'what it wrote is not text in UTF-8',
+    'track.title.one'          => 'nx1 track: [-path-], 1 change kept',
+    'track.title.many'         => 'nx1 track: [-path-], [-count-] changes kept, the oldest first',
+    'track.title-none'         => 'nx1 track: no change made to [-path-] from the command line is kept',
+    'track.added-at'           => 'added at line [-line-]',
+    'track.by'                 => 'by [-by-]',
+    'track.unseen'             => '(not yet stepped back to in nx1)',
+    'track.next'               => 'next:  nx1 undo [-path-]     takes back the last, [-move-]',
     'find.needs-words'         => 'there is nothing to look for',
     'find.title.one'           => 'nx1 find: [-path-], 1 place for [-words-]',
     'find.title.many'          => 'nx1 find: [-path-], [-count-] places for [-words-]',
@@ -121,10 +162,11 @@ my constant SENTENCES = %(
     'mcp.about.find'           => 'Say where some text is in a file: each hit\'s line, column and text. Words are found whatever their capitals; with regex, sought is a Raku regex and means exactly what it says.',
     'mcp.about.replace'        => 'Swap one stretch of text in a file for another. old must be there exactly once, unless all is set; with regex, old is a Raku regex and what it matches goes. Answers with the lines that went and came.',
     'mcp.about.undo'           => 'Take back the last change made to a file by one of these tools, if the lines it left are still as it left them.',
+    'mcp.about.track'          => 'List the changes kept of a file, oldest first: when each was made, by which move, who made it and why, and the lines that went and came.',
     'mcp.about.moves'          => 'List every move nx1 does to a file by name, the person\'s own included.',
     'mcp.about.added'          => 'A move added by the person: [-about-]. It works on the lines named, or all of them, and undo takes it back.',
     'mcp.about.added-unsaid'   => 'A move added by the person, which does not say what it does. It works on the lines named, or all of them, and undo takes it back.',
-    'mcp.takes.file'           => 'The path of the file.',
+    'mcp.takes.file'           => 'The path of the file. For find it may be a folder: every text file under it is looked through.',
     'mcp.takes.lines'          => 'The lines to work on: "12" is a line and "10-40" a run of them. Left out, all of them.',
     'mcp.takes.sought'         => 'What to look for.',
     'mcp.takes.old'            => 'The text to go, exactly as it stands in the file.',
@@ -132,6 +174,9 @@ my constant SENTENCES = %(
     'mcp.takes.all'            => 'Swap it wherever it is, and not only where it is once.',
     'mcp.takes.regex'          => 'Read what is looked for as a Raku regex. It may not hold code: no block, variable or call.',
     'mcp.takes.stamp'          => 'The stamp show gave: the change is made only if the file is still as it was read.',
+    'mcp.takes.section'        => 'Work on one section in place of naming lines: some words from the line that opens it, such as "sub add-up". The section is the lines indented under that line, and the line that closes them.',
+    'mcp.takes.try'            => 'Only say what would change: nothing is written or kept.',
+    'mcp.takes.because'        => 'Why the change is made, in a few words. It is kept with the change for the person to read.',
     'mcp.takes.words'          => 'Words for the move itself, as its program takes them.',
     'mcp.needs-text'           => 'the tool needs [-name-], as text',
     'mcp.no-such-lines'        => '[-words-] names no lines: "12" is a line, and "10-40" a run of them',
@@ -150,6 +195,8 @@ my constant SENTENCES = %(
 
     # ... and the receipt for one that was done
     'receipt.title'            => 'nx1 [-move-]: [-path-]',
+    'receipt.title-tried'      => 'nx1 [-move-]: [-path-], tried only: nothing is changed',
+    'receipt.tried'            => 'next:  the same without --try     makes the change',
     'receipt.changed'          => 'changed    [-lines-]',
     'receipt.changed-to.one'   => 'changed    [-lines-], now 1 line',
     'receipt.changed-to.many'  => 'changed    [-lines-], now [-count-] lines',
@@ -178,13 +225,17 @@ my constant SENTENCES = %(
     'moves.built-in'           => 'built in',
     'moves.added'              => 'added by you',
     'moves.none-added'         => '  none yet',
+    'moves.tracks'              => 'tracks added by you',
+    'moves.usage.walk'         => 'nx1 walk [-name-]',
     'moves.about.show'         => 'print a file\'s lines, numbered',
     'moves.about.find'         => 'say where some text is',
     'moves.about.replace'      => 'swap one stretch of text for another',
+    'moves.about.track'        => 'track changes: each one kept, when, by what, who and why',
     'moves.about.undo'         => 'take back the last change made from here',
     'moves.usage.show'         => 'nx1 show <file> [<lines>]',
     'moves.usage.find'         => 'nx1 find <file> <text>',
     'moves.usage.replace'      => 'nx1 replace <file> <old> <new>',
+    'moves.usage.track'        => 'nx1 track <file>',
     'moves.usage.undo'         => 'nx1 undo <file>',
     'moves.usage.added'        => 'nx1 [-name-] <file> [<lines>]',
     'moves.says-nothing'       => '(it does not say: # nx1-move: what it does)',
@@ -240,14 +291,27 @@ my constant SENTENCES = %(
     'remark.at-match'          => 'match [-number-] of [-count-] · next: line [-line-]',
     'remark.at-last-match'     => 'match [-number-] of [-count-], the last · next: round to line [-line-]',
     'remark.only-change'       => 'This is the only place changed',
+    'remark.at-reviewed-change' => 'change [-number-] of [-count-] · [-move-][-who-] · ^Z takes it back',
+    'remark.took-back-change'  => 'Took back the [-move-][-who-] · ^Z puts it back',
+    'review.by'                => ' by [-by-]',
+    'review.because'           => ': [-because-]',
+    'review.went'              => ' - ',
+    'review.came'              => ' + ',
+    'review.no-lines'          => '(no lines)',
+    'review.and-more'          => '   (and [-count-] more)',
     'remark.at-change'         => 'change [-number-] of [-count-] · back: line [-line-]',
     'remark.at-first-change'   => 'change 1 of [-count-], the first made · back: round to the latest, line [-line-]',
-    'remark.no-changes'        => 'Nothing has been changed yet, so there is no trail to step back along: ^W searches',
+    'remark.no-changes'        => 'Nothing has been changed yet, so there is no track to step back along: ^W searches',
     'remark.only-changes-to-walk'  => 'Only your changes to walk so far: ^W searches for more',
     'remark.walking-matches.one'   => 'Next one: the 1 match of "[-needle-]"',
     'remark.walking-matches.many'  => 'Next one: the [-count-] matches of "[-needle-]"',
-    'remark.walking-changes.one'   => 'The trail: the 1 place changed · ^P steps back to it',
-    'remark.walking-changes.many'  => 'The trail: the [-count-] places changed · ^P steps back, the latest first',
+    'remark.walking-steps.one'     => 'Next one: the 1 step of [-name-]',
+    'remark.walking-steps.many'    => 'Next one: the [-count-] steps of [-name-]',
+    'remark.at-step'               => '[-name-] step [-number-] of [-count-][-said-] · next step: [-where-]',
+    'remark.only-step'             => '[-name-]: this is its only step[-said-]',
+    'remark.step-says'             => ' · [-said-]',
+    'remark.walking-changes.one'   => 'The track of changes: 1 place · ^P steps back to it',
+    'remark.walking-changes.many'  => 'The track of changes: [-count-] places · ^P steps back, the latest first',
     'remark.selected.one'      => '1 line selected · ^C copies it, ^K cuts it',
     'remark.selected.many'     => '[-count-] lines selected · ^C copies them, ^K cuts them',
     'remark.nothing-to-fold'   => 'No section here to fold: a section is the lines indented under a line',
@@ -266,7 +330,7 @@ my constant SENTENCES = %(
     'remark.read-again'        => 'Read [-path-] again: it changed on disk',
     'remark.changes-to-walk.one'   => '1 place changed from the command line: ^P steps back to it',
     'remark.changes-to-walk.many'  => '[-count-] places changed from the command line: ^P steps back',
-    'remark.no-such-move'      => 'No move called [-name-]: ^G shows the keys, and nx1 moves the ones added',
+    'remark.no-such-move'      => 'No move or track called [-name-]: ^G shows the keys, and nx1 moves the ones added',
     'remark.several-moves'     => '[-name-] could be [-moves-]: type more of it',
     'remark.move-changed.one'  => '[-name-] changed 1 line · ^Z takes it back',
     'remark.move-changed.many' => '[-name-] changed [-count-] lines · ^Z takes it back',
@@ -376,15 +440,15 @@ my constant SENTENCES = %(
     'move.read-file'          => 'Read another file in at the cursor',
     'move.go-to-file'         => 'Go to another file, chosen from a list of the folder',
     'move.where-is'           => 'Search for some words',
-    'move.next-one'           => 'On to the next one: the next match; or forward along the trail of changes',
-    'move.previous-one'       => 'Back to the one before: the match before; or the change made before, latest first',
-    'move.other-trail'        => 'Take up the other trail: the changes made, or the matches',
+    'move.next-one'           => 'On to the next one: the next match; or forward along the track of changes',
+    'move.previous-one'       => 'Back to the one before: the match before; or the change made before, latest first. One made from the command line is shown: ^Z takes it back',
+    'move.other-track'        => 'Take up the next track to walk: the changes made, the matches, one of yours',
     'move.replace'            => 'Replace some words with others',
     'move.go-to-line'         => 'Go to a line, and a column of it',
     'move.fold'               => 'Fold the section here away, or open it again',
     'move.fold-all'           => 'Fold every section away, or open them all',
     'move.show-location'      => 'Say where the cursor is; copy, while lines are selected',
-    'move.do-a-move'          => 'What next? Do a move by name: one of these, or one you have added',
+    'move.do-a-move'          => 'What next? Do a move by name, one of these or one you have added; or take up a track',
     'move.jump'               => 'Jump with jmp: search for the word at the cursor',
     'move.select-down'        => 'Select this line; again to take in the line below',
     'move.select-up'          => 'Select this line; again to take in the line above',

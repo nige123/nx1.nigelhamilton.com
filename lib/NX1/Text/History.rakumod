@@ -59,6 +59,27 @@ method places-changed {
     return @places.List;
 }
 
+#| Which of the places the text came changed at is on a line now: its
+#| number among them, the latest made first. None when none is there.
+method earlier-place-on (Int $line) {
+    for @!changed-earlier.keys.reverse -> $number {
+        my $now = self!where-now(@!changed-earlier[$number]);
+        return $number if $now.defined and $now.line == $line;
+    }
+    return Int;
+}
+
+#| where a place the text came with is now, after every change made
+#| since; no place when one of them took its line
+method !where-now ($place) {
+    my $now = $place;
+    for @!made -> $change {
+        $now = $change.where-it-leaves($now);
+        return $now without $now;
+    }
+    return $now;
+}
+
 #| the text as it stands now is what is on disk
 method mark-saved {
     $!saved-serial = self!newest-serial;

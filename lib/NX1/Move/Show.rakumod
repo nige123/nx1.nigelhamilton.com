@@ -3,6 +3,7 @@
 use NX1::Document;
 use NX1::JSON;
 use NX1::Settings;
+use NX1::Text::Sections;
 use NX1::Text::Stretch;
 use NX1::Words;
 
@@ -15,6 +16,7 @@ my constant Stretch = NX1::Text::Stretch;
 
 has Str $.path;                 # the file
 has     $.stretch;              # the lines asked for, as a Stretch; none for all of them
+has Str $.section = '';         # ... or the section asked for, named by words on the line that opens it
 
 has NX1::Document $.document;   # the file, once looked at
 has Int $.line-count = 0;       # how many lines it has
@@ -29,8 +31,9 @@ method look {
     my @lines = $!document.read.list;
     my $all   = Stretch.all-of(@lines);
     die phrase('on-a-file.no-such-lines', lines => $!stretch.Str) if self!asks-for-lines-not-in(@lines);
+    die phrase('on-a-file.lines-or-section') if $!section ne '' and $!stretch.defined;
 
-    my $shows    = $!stretch // $all;
+    my $shows    = $!section eq '' ?? ($!stretch // $all) !! stretch-of-section-named(@lines, $!section);
     $!line-count = $all.line-count;
     @!shown      = ($shows.first .. $shows.last).map({ Pair.new($_ + 1, @lines[$_]) });
     return self;

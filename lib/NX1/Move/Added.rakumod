@@ -13,9 +13,9 @@ unit class NX1::Move::Added;
 # Settings get short names of their own here. Raku++ reads a full name such
 # as NX1::Settings::ABOUT-MARK as a call when an operator follows it.
 my constant ABOUT-MARK           = NX1::Settings::ABOUT-MARK;
-my constant ABOUT-WITHIN-BYTES   = NX1::Settings::ABOUT-WITHIN-BYTES;
 my constant MOVE-VARIABLE-PREFIX = NX1::Settings::MOVE-VARIABLE-PREFIX;
 my constant NOT-RUN              = NX1::Settings::NOT-RUN;
+my constant TOLD-TO-STOP         = NX1::Settings::TOLD-TO-STOP;
 
 # how a shell says a program was not there to run, or may not be run
 my constant NOT-FOUND   = 127;
@@ -27,9 +27,7 @@ has IO::Path $.program;     # the file that is run
 #| What it does, in its own words: what follows `nx1-move:` in a comment
 #| near the top of its file. '' for a move that does not say.
 method about (--> Str) {
-    my $line = self!opening-lines.first({ .contains(ABOUT-MARK) });
-    return '' without $line;
-    return $line.substr($line.index(ABOUT-MARK) + ABOUT-MARK.chars).trim;
+    return said-near-the-top($!program, ABOUT-MARK);
 }
 
 #| The text that takes the place of some text: what the program writes
@@ -40,19 +38,10 @@ method new-text-for (Str $text, :%told, :@words --> Str) {
     my ($ended, $wrote, $said) = filter-through($text, ($!program.Str, |@words), variables-for(%told));
 
     die phrase('added.could-not-run', program => $!program.Str) if $ended == NOT-RUN | NOT-FOUND | MAY-NOT-RUN;
+    die phrase('added.took-too-long', seconds => seconds-a-move-may-run()) if $ended == TOLD-TO-STOP;
     die what-it-said($said, $ended) if $ended != 0;
     die phrase('added.wrote-no-text') without $wrote;
     return $wrote;
-}
-
-#| the start of its file, as lines; none for a file that cannot be read
-method !opening-lines {
-    my $handle = try $!program.open(:bin);
-    return () without $handle;
-
-    my $bytes = $handle.read(ABOUT-WITHIN-BYTES);
-    $handle.close;
-    return $bytes.decode('latin1').lines.List;
 }
 
 #| what it is told, as the variables it reads: first-line is NX1_FIRST_LINE

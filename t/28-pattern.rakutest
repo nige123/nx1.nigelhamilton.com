@@ -2,10 +2,8 @@
 
 # Patterns: the Raku regexes nx1 takes from a command line or a program.
 # A regex can hold code, and one handed to nx1 must never run any, so
-# what is refused matters as much as what is taken.
-#
-# INVARIANT words-kept.nx1.nigelhamilton.com is not what this protects;
-# it protects the person's machine from a pattern that is a program.
+# what is refused matters as much as what is taken: this is what keeps
+# a pattern that is a program off the person's machine.
 use v6;
 use lib 'lib';
 

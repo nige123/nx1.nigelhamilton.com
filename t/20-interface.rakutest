@@ -11,7 +11,7 @@ use NX1::Settings;
 use NX1::UI;
 use NX1Test;
 
-plan 155;
+plan 181;
 
 my $folder = scratch-folder();
 
@@ -169,10 +169,10 @@ sub file (Str $name, $text?) {
     ($ui, $terminal) = edit-with((|@searched, |press('ctrl-b', 'ctrl-n', 'ctrl-x'), |type('n')), :$path);
     ok $terminal.screen-before(1)[21].contains('change '), '^B puts the matches down and takes up the changes';
     ($ui, $terminal) = edit-with((|@searched, |press('ctrl-b', 'ctrl-x'), |type('n')), :$path);
-    ok $terminal.screen-before(1)[21].contains('The trail: the 3 places changed'), 'and says which trail is in hand';
+    ok $terminal.screen-before(1)[21].contains('The track of changes: 3 places'), 'and says which track is in hand';
 
     ($ui, $terminal) = edit-with((|press('ctrl-b', 'ctrl-x'),), :$path);
-    ok $terminal.status-line.contains('Only your changes to walk'), 'before any search there is only the one trail';
+    ok $terminal.status-line.contains('Only your changes to walk'), 'before any search there is only the one track';
 }
 
 # --- completing
@@ -547,7 +547,7 @@ sub file (Str $name, $text?) {
     is $ui.editor.buffer.line(0), 'PEAR', 'and changes nothing';
 
     ($ui, $terminal) = edit-with((|press('ctrl-]'), |type('juggle'), |press('enter', 'ctrl-x')), :$path);
-    ok $terminal.status-line.contains('No move called juggle'), 'a name no move has is said to be none';
+    ok $terminal.status-line.contains('No move or track called juggle'), 'a name no move has is said to be none';
 
     ($ui, $terminal) = edit-with((|press('ctrl-]'), |type('go-to-end'), |press('enter', 'ctrl-x')), :$path);
     is $ui.editor.cursor.Str, '4:1', 'one of nx1\'s own moves can be done by name too';
@@ -575,6 +575,117 @@ sub file (Str $name, $text?) {
 
     ($ui, $terminal) = edit-with((|press('ctrl-n', 'ctrl-x'),), :$path);
     ok $terminal.status-line.contains('Nothing has been changed yet'), 'once shown, they are not shown again';
+}
+
+# --- a change made from the command line is shown at its step, and can be taken back
+{
+    use NX1::Move::OnAFile;
+    use NX1::Move::Replace;
+
+    #| a change a program made, saying who it is and why
+    sub change-made-to (Str $path, Str $old, Str $with, Str :$by = '', Str :$because = '') {
+        NX1::Move::OnAFile.new(:$path, :$by, :$because).do(NX1::Move::Replace.new(:$old, :$with));
+    }
+
+    my $path = file('reviewed.txt', "one\ntwo\nthree\nfour\n");
+    change-made-to($path, 'two', 'TWO', by => 'tidy-bot', because => 'shouting helps');
+    change-made-to($path, 'four', 'FOUR');
+
+    my ($ui, $terminal) = edit-with((|press('ctrl-p', 'ctrl-p', 'ctrl-x'),), :$path);
+    ok $terminal.status-line.contains('change 1 of 2 · replace by tidy-bot: shouting helps · ^Z takes it back'), 'stepping back to a change says which move made it, who asked and why';
+    is $terminal.screen[*-2].trim, '- two', 'what went is shown under the status line';
+    is $terminal.screen[*-1].trim, '+ TWO', 'and what came';
+
+    change-made-to($path, 'TWO', 'two!', by => 'tidy-bot');
+    change-made-to($path, 'FOUR', 'four!');
+    ($ui, $terminal) = edit-with((|press('ctrl-p', 'ctrl-x'),), :$path);
+    ok $terminal.status-line.contains('change 2 of 2 · replace · ^Z takes it back'), 'a change nobody put a name to says only its move';
+
+    change-made-to($path, 'two!', 'two?', by => 'tidy-bot');
+    change-made-to($path, 'four!', 'four?');
+    ($ui, $terminal) = edit-with((|press('ctrl-p', 'ctrl-p', 'ctrl-z', 'ctrl-s', 'ctrl-x'),), :$path);
+    is $path.IO.slurp, "one\ntwo!\nthree\nfour?\n", '^Z at a change shown takes that one change back, and no other';
+    ok $terminal.screen-before(1).join("\n").contains('Took back the replace by tidy-bot · ^Z puts it back'), 'and nx1 says so';
+
+    change-made-to($path, 'two!', 'two.');
+    ($ui, $terminal) = edit-with((|press('ctrl-p', 'ctrl-z', 'ctrl-z', 'ctrl-x'),), :$path);
+    is $ui.editor.buffer.line(1), 'two.', '^Z again puts it back: taking a change back is a change of the person\'s own';
+
+    change-made-to($path, 'two.', 'two;');
+    ($ui, $terminal) = edit-with((|press('ctrl-p', 'right', 'ctrl-z', 'ctrl-x'),), :$path);
+    is $ui.editor.buffer.line(1), 'two;', 'the offer lasts for one key: after another, ^Z is undo as ever';
+
+    change-made-to($path, 'two;', 'two:');
+    ($ui, $terminal) = edit-with((|type('x'), |press('ctrl-p', 'ctrl-p', 'ctrl-x'), |type('n')), :$path);
+    nok $terminal.status-line.contains('takes it back'), 'a change whose line has been edited since is not offered: it is no longer the change made';
+
+    my $grown = file('grown.txt', "a\nb\n");
+    NX1::Move::OnAFile.new(path => $grown).do(NX1::Move::Replace.new(old => 'b', with => "b\nc\nd"));
+    ($ui, $terminal) = edit-with((|press('ctrl-p', 'ctrl-x'),), path => $grown);
+    is $terminal.screen[*-1].trim, '+ c   (and 1 more)', 'a change of several lines shows the first, and how many more';
+    is $terminal.screen[*-2].trim, '- (no lines)', 'and lines that were only added took the place of none';
+    NX1::Move::OnAFile.new(path => $grown).do(NX1::Move::Replace.new(old => 'd', with => "d\ne"));
+    ($ui, $terminal) = edit-with((|press('ctrl-p', 'ctrl-z', 'ctrl-x'), |type('n')), path => $grown);
+    is $ui.editor.buffer.lines.join('|'), 'a|b|c|d|', 'taking back lines that were added takes them out';
+    ($ui, $terminal) = edit-with((|press('ctrl-n', 'ctrl-x'),), path => $grown);
+    ok $terminal.status-line.contains('Nothing has been changed yet'), 'a change that has been shown is not shown at the next opening';
+}
+
+# --- a track the person has added is the next one, across files
+{
+    %*ENV<XDG_STATE_HOME>  = $folder.add('state').Str;
+    %*ENV<XDG_CONFIG_HOME> = $folder.add('config').Str;
+
+    my $first  = file('walk-1.txt', "one\nTODO first\nthree\n");
+    my $second = file('walk-2.txt', "alpha\nbeta\n  TODO second\n");
+
+    my $tracks = $folder.add('config').add('nx1').add('tracks');
+    $tracks.mkdir;
+    $tracks.add('todo').spurt("#!/bin/sh\necho '$first:2: TODO first'\necho '$second:3:3: the second one '\$1\n");
+    $tracks.add('todo').chmod(0o755);
+    $tracks.add('nothing').spurt("#!/bin/sh\ntrue\n");
+    $tracks.add('nothing').chmod(0o755);
+
+    my $path = file('walk-from.txt', "start\n");
+    my ($ui, $terminal) = edit-with((|press('ctrl-]'), |type('todo'), |press('enter', 'ctrl-x')), :$path);
+    is $ui.document.path, $first, 'a track taken up by name goes to its first step, in whatever file that is';
+    is $ui.editor.cursor.Str, '2:1', 'at its line';
+    ok $terminal.status-line.contains('todo step 1 of 2 · next step: ' ~ $second ~ ':3'), 'and says which step this is, and where the next one is';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-]'), |type('todo here'), |press('enter', 'ctrl-n', 'ctrl-x')), :$path);
+    is $ui.document.path ~ ' ' ~ $ui.editor.cursor.Str, "$second 3:3", '^N is the next one: the next step, in the next file, at its column';
+    ok $terminal.status-line.contains('todo step 2 of 2 · the second one here'), 'what the track said of a step is shown, and the track was handed the words typed after its name';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-]'), |type('todo'), |press('enter', 'ctrl-n', 'ctrl-n', 'ctrl-x')), :$path);
+    is $ui.document.path, $first, 'after the last step, the next one is round to the first';
+    ($ui, $terminal) = edit-with((|press('ctrl-]'), |type('todo'), |press('enter', 'ctrl-p', 'ctrl-x')), :$path);
+    is $ui.document.path, $second, 'and ^P goes back, round to the last';
+
+    ($ui, $terminal) = edit-with((|type('zz'), |press('ctrl-]'), |type('todo'), |press('enter', 'ctrl-c', 'ctrl-x'), |type('n')), :$path);
+    is $ui.document.path, $path, 'unsaved text is asked about before a step in another file is gone to: staying keeps it';
+    is $ui.editor.buffer.line(0), 'zzstart', 'with what was typed';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-]'), |type('nothing'), |press('enter', 'ctrl-x')), :$path);
+    ok $terminal.status-line.contains('nothing lists no steps'), 'a track with no steps says so, and goes nowhere';
+
+    ($ui, $terminal) = edit-with((|press('ctrl-w'), |type('start'), |press('enter', 'ctrl-]'), |type('todo'), |press('enter', 'ctrl-b', 'ctrl-x')), :$path);
+    ok $terminal.status-line.contains('The track'), '^B puts that track down and takes up the next one';
+    ($ui, $terminal) = edit-with((|press('ctrl-w'), |type('TODO'), |press('enter', 'ctrl-]'), |type('todo'), |press('enter', 'ctrl-b', 'ctrl-b', 'ctrl-b', 'ctrl-x')), :$path);
+    ok $terminal.status-line.contains('Next one: the 2 steps of todo'), 'and round to the track again';
+
+    my $walked = NX1::UI.new(
+        terminal => ScriptedTerminal.new(keys => press('ctrl-x'), rows => 24, columns => 80),
+        document => NX1::Document.new(path => ''),
+    );
+    $walked.open-document;
+    $walked.take-up-steps('todo', added-steps());
+    $walked.run;
+    is $walked.document.path ~ ' ' ~ $walked.editor.cursor.Str, "$first 2:1", 'nx1 walk opens the editor at the first step';
+
+    sub added-steps {
+        use NX1::Track::Shelf;
+        return added-track-named('todo').steps(());
+    }
 }
 
 # --- Raku is highlighted

@@ -27,6 +27,10 @@ my constant VERSION          = NX1::Version::VERSION;
 
 my constant JSON-RPC = '2.0';       # the kind of message, said in every one
 
+# The name the program gave when it said hello. Each change it makes is
+# kept under it, so the person can read who changed what.
+my $program = '';
+
 #| answer the program's messages until it stops sending them
 sub serve-mcp ($in = $*IN, $out = $*OUT) is export {
     for $in.lines -> $line {
@@ -67,6 +71,7 @@ sub answer-to ($message --> Str) {
 #| who nx1 is and what it can do, in the version of the protocol the
 #| program asked for when nx1 speaks it
 sub greeting-for ($params) {
+    $program   = name-given-in($params<clientInfo>);
     my $asked  = ($params<protocolVersion> // '').Str;
     my $speaks = PROTOCOLS.grep({ $_ eq $asked }).elems ?? $asked !! PROTOCOL-OFFERED;
     return %(
@@ -80,6 +85,11 @@ sub greeting-for ($params) {
     );
 }
 
+sub name-given-in ($about-the-program --> Str) {
+    return '' unless $about-the-program ~~ Associative;
+    return ($about-the-program<name> // '').Str;
+}
+
 #| A tool called: what it said, and whether it failed. A tool nx1 does
 #| not have is the program's mistake, and is said as one.
 sub call-answered ($id, $params --> Str) {
@@ -87,7 +97,7 @@ sub call-answered ($id, $params --> Str) {
     return complaint-to($id, BAD-PARAMS, phrase('mcp.no-such-tool', tool => ($name // '').Str)) unless names-a-tool($name);
 
     my $given = $params<arguments> ~~ Associative ?? $params<arguments> !! %();
-    my $said  = call-tool($name, $given);
+    my $said  = call-tool($name, $given, by => $program);
     return result-to($id, %(
         content => ( %( type => 'text', text => $said.key ), ),
         isError => $said.value,

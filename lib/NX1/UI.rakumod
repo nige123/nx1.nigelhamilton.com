@@ -14,6 +14,8 @@ use NX1::UI::Moves::Completing;
 use NX1::UI::Moves::Files;
 use NX1::UI::Moves::Browsing;
 use NX1::UI::Moves::ByName;
+use NX1::UI::Moves::Reviewing;
+use NX1::UI::Moves::Steps;
 use NX1::UI::Moves::Finding;
 use NX1::UI::Moves::Folding;
 use NX1::UI::Moves::Jumping;
@@ -26,7 +28,7 @@ use NX1::UI::View;
 use NX1::Words;
 
 #| The interface: it takes each key and has its move done. The moves on
-#| files, the moves that find, walk a trail, complete a word, jump and
+#| files, the moves that find, walk a track, complete a word, jump and
 #| do a move by name are classes of their own, and a move that only
 #| changes the text is the editor's. The few here are about the sitting
 #| itself: leaving, the help, where the cursor is.
@@ -54,6 +56,7 @@ has NX1::UI::Asker  $!asker;        # asks on the status line
 has NX1::UI::Moves::Files   $!files;        # does the moves on files
 has NX1::UI::Moves::Finding $!finding;      # does the moves that find
 has NX1::UI::Moves::Walking $!walking;      # walks to the next one
+has NX1::UI::Moves::Reviewing $!reviewing;  # shows, and takes back, a change made while away
 
 has NX1::UI::Moves::Completing $!completing;    # completes the word being typed
 has NX1::UI::Moves::Folding    $!folding;       # folds sections away
@@ -87,15 +90,22 @@ submethod TWEAK {
 
 #| each kind of move has a doer of its own, given what it works on
 method !bring-in-those-who-do-moves {
-    $!files = NX1::UI::Moves::Files.new(
-        document => $!document,
-        editor   => $!editor,
-        screen   => $!screen,
-        asker    => $!asker,
-    );
-    $!walking = NX1::UI::Moves::Walking.new(
+    $!reviewing = NX1::UI::Moves::Reviewing.new(
         editor => $!editor,
         screen => $!screen,
+    );
+    $!files = NX1::UI::Moves::Files.new(
+        document  => $!document,
+        editor    => $!editor,
+        screen    => $!screen,
+        asker     => $!asker,
+        reviewing => $!reviewing,
+    );
+    $!walking = NX1::UI::Moves::Walking.new(
+        editor    => $!editor,
+        screen    => $!screen,
+        steps     => self!one-who-walks-steps,
+        reviewing => $!reviewing,
     );
     $!finding = NX1::UI::Moves::Finding.new(
         editor  => $!editor,
@@ -137,7 +147,17 @@ method !bring-in-those-who-go-elsewhere {
         editor      => $!editor,
         screen      => $!screen,
         asker       => $!asker,
+        walking     => $!walking,
         do-at-a-key => -> $move { self!do-and-remark($move) },
+    );
+}
+
+method !one-who-walks-steps {
+    return NX1::UI::Moves::Steps.new(
+        document => $!document,
+        editor   => $!editor,
+        screen   => $!screen,
+        files    => $!files,
     );
 }
 
@@ -147,6 +167,13 @@ method !bring-in-those-who-go-elsewhere {
 method open-document {
     $!files.open-document;
     $!editor.take-line-changes;         # reading the text in is no change to it: nothing is folded yet
+}
+
+#| take up the steps of a track before the first key: the cursor is at
+#| the first of them
+method take-up-steps (Str $name, @steps) {
+    $!walking.take-up-steps($name, @steps);
+    $!editor.take-line-changes;
 }
 
 #| put the cursor at a place before the first key
@@ -172,6 +199,7 @@ method run {
 method !act-on (NX1::Terminal::Key $key) {
     my $was-at = $!editor.cursor;
     $!screen.go-quiet;
+    $!reviewing.a-key-was-pressed;
     my $move = self!move-done-for($key);
     $!folding.settle-after($move, $was-at);
     self!keep-or-let-go-of-the-selection($move);
@@ -203,10 +231,12 @@ method !do-and-remark (Str $move) {
     self!pass-on-the-editors-remark;
 }
 
-#| the move a key does: its own, or another while lines are selected
+#| the move a key does: its own, or another while lines are selected,
+#| or while a change made while away is on offer to be taken back
 method !move-for (Str $key --> Str) {
-    return move-for($key) unless $!editor.has-selection;
-    return move-on-a-selection($key) || move-for($key);
+    return move-on-a-selection($key) || move-for($key) if $!editor.has-selection;
+    return move-at-a-change($key) || move-for($key) if $!reviewing.offers-a-change;
+    return move-for($key);
 }
 
 method !type (Str $text --> Str) {
@@ -228,7 +258,7 @@ method !do (Str $move) {
 #| the editor, which has every move that only changes the text. They are
 #| asked in that order, and nobody is the answer for no such move.
 method !doer-of (Str $move) {
-    my @doers = (self, $!files, $!browsing, $!finding, $!walking, $!completing, $!folding, $!jumping, $!by-name, $!editor);
+    my @doers = (self, $!files, $!browsing, $!finding, $!walking, $!reviewing, $!completing, $!folding, $!jumping, $!by-name, $!editor);
     return @doers.first({ so .can($move) });
 }
 

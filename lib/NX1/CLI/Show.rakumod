@@ -18,6 +18,7 @@ sub show-the-file (NX1::CLI::Request $request) is export {
     my $show = NX1::Move::Show.new(
         path    => $request.path,
         stretch => $request.stretch,
+        section => $request.section,
     );
     my $seen = try $show.look;
     stop-with(phrase('on-a-file.failed', move => 'show', path => $request.path, complaint => $!.message)) without $seen;

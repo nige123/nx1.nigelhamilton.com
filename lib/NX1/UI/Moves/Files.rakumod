@@ -4,6 +4,7 @@ use NX1::Document;
 use NX1::Document::Journal;
 use NX1::Editor;
 use NX1::UI::Asker;
+use NX1::UI::Moves::Reviewing;
 use NX1::UI::Screen;
 use NX1::Words;
 
@@ -16,6 +17,7 @@ has NX1::Document   $.document;     # the file being edited
 has NX1::Editor     $.editor;       # the text, and the cursor in it
 has NX1::UI::Screen $.screen;       # where remarks are made
 has NX1::UI::Asker  $.asker;        # asks for file names, and yes or no
+has NX1::UI::Moves::Reviewing $.reviewing;  # is given the changes made while the person was away
 
 #| Read the document into the editor. A file that is not there yet is a
 #| new file; one that cannot be read leaves an empty buffer with no name,
@@ -37,12 +39,13 @@ method open-document {
 #| to add to the remark on reading the file; '' when there are none.
 method !words-on-earlier-changes (--> Str) {
     my $journal = NX1::Document::Journal.of($!document.path);
-    my @places  = $journal.places-unseen;
-    return '' unless @places.elems;
+    my @unseen  = $journal.unseen;
+    $!reviewing.take-up(@unseen.map({ .key }));
+    return '' unless @unseen.elems;
 
-    $!editor.note-changes-made-earlier(@places);
+    $!editor.note-changes-made-earlier(@unseen.map({ .value }));
     $journal.mark-seen;
-    return ' · ' ~ phrase-counting('remark.changes-to-walk', @places.elems);
+    return ' · ' ~ phrase-counting('remark.changes-to-walk', @unseen.elems);
 }
 
 #| Go to another file: it becomes the document, and its text the text. A
@@ -55,6 +58,18 @@ method go-to (Str $path --> Bool) {
     $!editor.start-on(('',));
     self.open-document;
     return True;
+}
+
+#| May the text in hand be left for another file? Unsaved text is asked
+#| about first: saved, let go, or kept by staying where it is.
+method may-leave-the-text (--> Bool) {
+    return True unless $!editor.has-unsaved-changes;
+
+    given $!asker.choose(phrase('ask.save-before-going')) {
+        when 'yes' { return self.write-out }
+        when 'no'  { return True }
+        default    { return False }
+    }
 }
 
 #| write the text to a file, asking for its name; True once it is written

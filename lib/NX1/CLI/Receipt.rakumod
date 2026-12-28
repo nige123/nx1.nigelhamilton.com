@@ -20,7 +20,7 @@ my constant SCHEMA-OF-A-CHANGE  = NX1::Settings::SCHEMA-OF-A-CHANGE;
 
 #| the receipt as a screen: the title first, and how things stand last
 sub receipt-lines (NX1::Move::Outcome $outcome) is export {
-    my $title = phrase('receipt.title', move => $outcome.move, path => $outcome.path);
+    my $title = title-of($outcome);
     return ($title, '', phrase('receipt.unchanged', move => $outcome.move)) unless $outcome.has-changed;
 
     return (
@@ -34,6 +34,11 @@ sub receipt-lines (NX1::Move::Outcome $outcome) is export {
         '',
         last-line-of($outcome),
     );
+}
+
+sub title-of (NX1::Move::Outcome $outcome --> Str) {
+    my $key = $outcome.was-only-tried ?? 'receipt.title-tried' !! 'receipt.title';
+    return phrase($key, move => $outcome.move, path => $outcome.path);
 }
 
 #| the receipt as JSON, for a program
@@ -51,6 +56,8 @@ sub receipt-as-json (NX1::Move::Outcome $outcome --> Str) is export {
     %facts<after>     = $outcome.change.after.List;
     %facts<kept>      = $outcome.is-kept;
     %facts<took-back> = $outcome.took-back if $outcome.took-back ne '';
+    %facts<by>        = $outcome.by        if $outcome.by ne '';
+    %facts<because>   = $outcome.because   if $outcome.because ne '';
     return json-of(%facts);
 }
 
@@ -61,14 +68,14 @@ sub rows-above-the-change (NX1::Move::Outcome $outcome) {
 }
 
 #| a time as a person reads it: 2026-12-28T06:55:50Z is 2026-12-28 06:55 UTC
-sub as-read (Str $utc --> Str) {
+sub as-read (Str $utc --> Str) is export {
     return $utc unless $utc ~~ /^ (\d+ '-' \d+ '-' \d+) 'T' (\d+ ':' \d+) /;
     return $0 ~ ' ' ~ $1 ~ ' UTC';
 }
 
 #| a change that could not be kept says so, under what it changed
 sub rows-below-the-change (NX1::Move::Outcome $outcome) {
-    return () if $outcome.is-kept;
+    return () if $outcome.is-kept or $outcome.was-only-tried;
     return (phrase('receipt.not-kept'),);
 }
 
@@ -97,6 +104,7 @@ sub shown (Str $marked-as, @lines) {
 
 #| the last line: the one next step, or that there is none to take
 sub last-line-of (NX1::Move::Outcome $outcome --> Str) {
+    return phrase('receipt.tried') if $outcome.was-only-tried;
     return phrase('receipt.undone', move => $outcome.took-back) if $outcome.took-back ne '';
     return phrase('receipt.done', move => $outcome.move) unless $outcome.is-kept;
     return phrase('receipt.next-undo', path => $outcome.path);

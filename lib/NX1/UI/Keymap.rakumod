@@ -31,7 +31,7 @@ my constant BINDINGS = (
     'where-is'           => <ctrl-w f6>,
     'next-one'           => <ctrl-n f8>,
     'previous-one'       => <ctrl-p f7>,
-    'other-trail'        => <ctrl-b>,
+    'other-track'        => <ctrl-b>,
     'replace'            => ('ctrl-\\',),
     'go-to-line'         => <ctrl-_>,
     'show-location'      => <ctrl-c f11>,
@@ -97,6 +97,12 @@ my constant ON-A-SELECTION = %(
     'ctrl-c' => 'copy-line',
 );
 
+# While a change made from the command line is shown for review, a key
+# here does this move in place of its own: undo takes that change back.
+my constant AT-A-CHANGE = %(
+    'ctrl-z' => 'take-back-change',
+);
+
 # what a key is held with, as its name starts, and the mark that is written for it
 my constant HELD-MARKS = (
     'ctrl-'  => CTRL-MARK,
@@ -128,6 +134,12 @@ sub move-on-a-selection (Str $key --> Str) is export {
 }
 
 #| is this a move that only takes the cursor somewhere?
+#| the move a key does while a change is shown for review, when that is
+#| another than its own; '' when it is not
+sub move-at-a-change (Str $key --> Str) is export {
+    return AT-A-CHANGE{$key} // '';
+}
+
 sub goes-somewhere (Str $move --> Bool) is export {
     return so CURSOR-MOVES.grep({ $_ eq $move });
 }

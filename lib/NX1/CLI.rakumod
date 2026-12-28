@@ -6,11 +6,14 @@ use NX1::CLI::Moves;
 use NX1::CLI::Page;
 use NX1::CLI::Request;
 use NX1::CLI::Show;
+use NX1::CLI::Track;
 use NX1::CLI::Update;
+use NX1::CLI::Walk;
 use NX1::Document;
 use NX1::Folders;
 use NX1::MCP::Server;
 use NX1::Move::Shelf;
+use NX1::Track::Shelf;
 use NX1::Settings;
 use NX1::Terminal;
 use NX1::UI;
@@ -28,7 +31,9 @@ sub run-nx1 (@args) is export {
     given $request.wants {
         when 'help'       { say phrase('cli.usage') }
         when 'help-moves' { say phrase('cli.help-moves', folder => with-home-as-tilde(moves-folder().Str)) }
+        when 'help-tracks' { say phrase('cli.help-tracks', folder => with-home-as-tilde(tracks-folder().Str)) }
         when 'help-mcp'   { say phrase('cli.help-mcp') }
+        when 'walk'       { walk-the-steps($request) }
         when 'mcp'        { serve-as-tools() }
         when 'version'    { say phrase('cli.version', version => NX1::Version::VERSION) }
         when 'welcome'    { play-the-welcome-again() }
@@ -36,6 +41,7 @@ sub run-nx1 (@args) is export {
         when 'moves'      { show-the-moves($request) }
         when 'show'       { show-the-file($request) }
         when 'find'       { find-in-the-file($request) }
+        when 'track'      { show-the-track($request) }
         when 'edit'       { edit($request) }
         when 'nothing'    { stop-with($request.complaint) }
         default           { do-by-name($request) }
@@ -52,19 +58,37 @@ sub serve-as-tools {
 
 #| open the editor on what was asked for
 sub edit (NX1::CLI::Request $request) {
+    my $ui = editor-on($request.path);
+    $ui.start-at($request.place) with $request.place;
+    $ui.run;
+}
+
+#| `nx1 walk`: open the editor at the first step a track lists, with its
+#| steps in hand as the next one; or say the steps, where no editor is
+#| wanted or none can open
+sub walk-the-steps (NX1::CLI::Request $request) {
+    my @steps = steps-asked-for($request);
+    return if said-without-the-editor($request, @steps);
+
+    my $ui = editor-on('');
+    $ui.take-up-steps($request.move, @steps);
+    $ui.run;
+}
+
+#| the editor, with a file read into it and the person welcomed, ready
+#| to take keys; ends nx1 where there is no terminal to draw on
+sub editor-on (Str $path) {
     my $terminal = NX1::Terminal.new(uses-colour => colour-is-wanted());
     stop-with(phrase('cli.needs-a-terminal')) unless $terminal.is-a-terminal;
     stop-at-once($terminal) unless welcome-the-first-time($terminal, uses-colour => colour-is-wanted());
 
-    my $document = NX1::Document.new(path => $request.path);
-    my $ui       = NX1::UI.new(
+    my $ui = NX1::UI.new(
         terminal    => $terminal,
-        document    => $document,
+        document    => NX1::Document.new(:$path),
         uses-colour => colour-is-wanted(),
     );
     $ui.open-document;
-    $ui.start-at($request.place) with $request.place;
-    $ui.run;
+    return $ui;
 }
 
 #| `nx1 welcome`: play the welcome again, and go back to the shell

@@ -24,6 +24,14 @@ sub hint-rows (@hints, Int $columns, Str :$keys-drawn-in = REVERSE) is export {
     }).List;
 }
 
+#| two rows of notes in place of the hints: each cut or filled out to
+#| the screen's width, with a tab shown as a space
+sub note-rows (@notes, Int $columns) is export {
+    return (0, 1).map(-> $row {
+        ((@notes[$row] // '').subst("\t", ' ', :g) ~ ' ' x $columns).substr(0, $columns)
+    }).List;
+}
+
 #| one hint, cut or filled out to its width; a gap where there is no hint
 sub hint-cell ($hint, Int $width, Str $key-drawn-in --> Str) {
     return ' ' x $width without $hint;
